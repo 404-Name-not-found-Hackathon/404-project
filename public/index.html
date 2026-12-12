@@ -1,10 +1,32 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>HypeMap — test your track before release</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+<!-- BRAND: head (start) - description, theme colour, icons, link preview.
+     The base-URL placeholder in three tags below is filled in by apply-brand.js when it is given the public https address. -->
+<meta name="description" content="Upload versions of your track. Fans tap as they listen. See the heatmap before you release.">
+<meta name="theme-color" content="#0b0b0f">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HypeMap">
+<meta property="og:title" content="HypeMap: find the part of your track fans love">
+<meta property="og:description" content="Upload versions of your track. Fans tap as they listen. See the heatmap before you release.">
+<meta property="og:url" content="https://404-project-production.up.railway.app/">
+<meta property="og:image" content="https://404-project-production.up.railway.app/assets/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="HypeMap logo above the line: Know where fans fall in love with your track.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="HypeMap: find the part of your track fans love">
+<meta name="twitter:description" content="Upload versions of your track. Fans tap as they listen. See the heatmap before you release.">
+<meta name="twitter:image" content="https://404-project-production.up.railway.app/assets/og-image.png">
+<!-- BRAND: head (end) -->
 </head>
 <body>
 <div class="wrap narrow">
@@ -35,6 +57,32 @@
     <div class="copy"><input id="dashLink" type="text" readonly><button type="button" class="ghost" data-copy="dashLink">Copy</button></div>
     <p style="margin-top:18px"><a id="openDash" class="btn" href="#">Open dashboard →</a></p>
   </div>
+<!-- BRAND: how-it-works (start) -->
+<section class="hm-how" aria-labelledby="hm-how-title">
+  <h2 id="hm-how-title">How it works</h2>
+  <ol class="hm-steps" role="list">
+    <li>
+      <span class="hm-num" aria-hidden="true">1</span>
+      <div><h3>Upload versions</h3><p>Add two or three versions of an unreleased track: a different mix, intro or chorus.</p></div>
+    </li>
+    <li>
+      <span class="hm-num" aria-hidden="true">2</span>
+      <div><h3>Fans tap</h3><p>Fans open your link on their phone, listen blind, and tap when they love it or lose interest.</p></div>
+    </li>
+    <li>
+      <span class="hm-num" aria-hidden="true">3</span>
+      <div><h3>See the heatmap</h3><p>See, second by second, where each version wins fans and where it loses them.</p></div>
+    </li>
+  </ol>
+  <!-- PLACEHOLDER IMAGE: an illustration. Run apply-brand.js again with a real screenshot
+       (see README) and this note, the size, the alt text and the caption are replaced. -->
+  <figure class="hm-shot">
+    <img src="/assets/dashboard-preview.png" width="1200" height="660" loading="lazy" decoding="async"
+         alt="Illustration of the HypeMap dashboard: 40 fans listened, the winning version, love and drop tap counts, and a chart of where fans tapped during one version.">
+    <figcaption>Illustration of the artist dashboard, with demo data.</figcaption>
+  </figure>
+</section>
+<!-- BRAND: how-it-works (end) -->
 </div>
 <script src="/create.js"></script>
 </body>
