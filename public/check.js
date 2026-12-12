@@ -13,7 +13,7 @@
     me = user;
     show('main');
     $('who').textContent = `Checking tickets for ${me.name}’s shows.`;
-    if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) show('scanBtn');
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) show('scanBtn'); // any phone with a camera: native detector or jsQR
     const fromUrl = new URLSearchParams(location.search).get('code');
     if (fromUrl) { history.replaceState(null, '', '/check'); check(Rewards.parse(fromUrl)); }
     else $('code').focus();
@@ -62,14 +62,30 @@
     } catch { stream = null; show('scanBtn', false); $('code').focus(); return; }
     const video = $('video'); video.srcObject = stream; await video.play().catch(() => {});
     show('camera'); scanning = true;
-    const detector = new BarcodeDetector({ formats: ['qr_code'] });
+    // the browser's own QR detector where there is one (Chrome on Android), otherwise jsQR (served from our own
+    // server, public/vendor, Apache-2.0) reading frames from a small canvas: iPhone Safari, Firefox, desktops
+    let read;
+    if ('BarcodeDetector' in window) {
+      try { const det = new BarcodeDetector({ formats: ['qr_code'] }); read = async () => { const c = await det.detect(video); return c.length ? c[0].rawValue : null; }; } catch { read = null; }
+    }
+    if (!read) {
+      if (!window.jsQR) await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = '/vendor/jsQR.js'; sc.onload = ok; sc.onerror = bad; document.head.appendChild(sc); }).catch(() => {});
+      const cvs = document.createElement('canvas'), g = cvs.getContext('2d', { willReadFrequently: true });
+      read = async () => {
+        if (!window.jsQR || !video.videoWidth) return null;
+        const k = Math.min(1, 640 / video.videoWidth); cvs.width = Math.round(video.videoWidth * k); cvs.height = Math.round(video.videoHeight * k);
+        g.drawImage(video, 0, 0, cvs.width, cvs.height);
+        const img = g.getImageData(0, 0, cvs.width, cvs.height), hit = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+        return hit ? hit.data : null;
+      };
+    }
     const tick = async () => {
       if (!scanning) return;
       try {
-        const codes = await detector.detect(video);
-        if (codes.length) { scanning = false; show('camera', false); return check(Rewards.parse(codes[0].rawValue)); }
+        const raw = await read();
+        if (raw) { scanning = false; show('camera', false); if (navigator.vibrate) navigator.vibrate(30); return check(Rewards.parse(raw)); }
       } catch {}
-      setTimeout(tick, REDUCED ? 400 : 200);
+      setTimeout(tick, REDUCED ? 400 : 180);
     };
     tick();
   }
