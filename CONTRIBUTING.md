@@ -38,6 +38,7 @@ Copilot citește automat `.github/copilot-instructions.md` din repo, unde sunt r
 - Dacă PR-ul rămâne în urmă față de `main`, apeși **Update branch** din PR.
 - În caz de urgență la demo, adminii pot da merge unui PR și cu CI roșu (bypass). Push direct în `main` rămâne blocat oricum.
 - Nu puneți chei sau parole în cod: GitHub blochează push-ul dacă găsește o cheie (secret scanning).
+- Regula pentru `main` e salvată în `.github/rulesets/protect-main.json`. O poți reimporta din Settings → Rules → Rulesets → New ruleset → Import a ruleset.
 
 ## Cine ce face
 | Persoană | Zonă |
