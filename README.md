@@ -43,6 +43,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `public/dashboard.html` + `dashboard.js` | Artist dashboard with charts (canvas) |
 | `public/dash.css` + `public/present.js` | Dashboard layout (sections, sticky nav, two columns), motion, and the projector mode (live ranking race) |
 | `public/app.css` | The artist side (studio, dashboard) in the fan pages’ look: glow, eyebrow labels, gradient primary buttons. Moves into `style.css` with the tokens from #14 |
+| `public/index.html`, `login.html`, `feed.html`, `artist.html` (+ `nav.js`, `auth.js`, `feed.js`, `artist.js`, `account.css`, `landing.css`) | Landing, log in / sign up, listener feed, public artist profile with Follow, shared top nav. The server fills in link previews (`og:` tags) per track and artist |
 | `public/rewards-api.js`, `studio-rewards.js`, `check.*` | Rewards, artist side: ticket offers in the studio and the `/check` door page (spec: `docs/rewards-spec.md`; demo data until the API exists) |
 | `scripts/seed-demo.js` | Synthetic tracks + simulated fans for development and demo backup |
 | `data/` | `db.json` + uploaded audio (git-ignored) |

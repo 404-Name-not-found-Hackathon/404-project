@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HypeMap — log in</title>
+<meta name="description" content="Hear unreleased tracks before anyone else, and help artists pick the final version.">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/account.css">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+</head>
+<body class="app">
+<div class="wrap acc">
+  <header class="topnav" id="topnav"></header>
+
+  <section id="loginView" class="hidden">
+    <p class="eyebrow">Welcome back</p>
+    <h1>Log in</h1>
+    <p class="lead" id="loginWhy">Hear previews from the artists you follow.</p>
+    <form id="loginForm" class="panel" novalidate>
+      <label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="email" required>
+      <label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password" required>
+      <p class="small err" id="lMsg" role="alert"></p>
+      <button type="submit" id="lGo">Log in</button>
+    </form>
+    <p class="alt">New here? <a id="toSignup" href="/signup">Create an account</a></p>
+  </section>
+
+  <section id="signupView" class="hidden">
+    <p class="eyebrow">Join HypeMap</p>
+    <h1>Create your account</h1>
+    <p class="lead">It takes 20 seconds.</p>
+    <form id="signupForm" class="panel" novalidate>
+      <fieldset class="roles">
+        <legend>I’m here to…</legend>
+        <label><input type="radio" name="role" value="listener" checked><span><em>🎧</em><b>Listen</b><small>Hear tracks before release, follow artists</small></span></label>
+        <label><input type="radio" name="role" value="artist"><span><em>🎤</em><b>Make music</b><small>Test versions with real fans</small></span></label>
+      </fieldset>
+      <label for="sName" id="sNameLabel">Your name</label><input id="sName" type="text" maxlength="80" autocomplete="name" required>
+      <label for="sEmail">Email</label><input id="sEmail" type="email" autocomplete="email" required>
+      <label for="sPass">Password (at least 8 characters)</label><input id="sPass" type="password" minlength="8" autocomplete="new-password" required>
+      <p class="small err" id="sMsg" role="alert"></p>
+      <button type="submit" id="sGo">Create account</button>
+    </form>
+    <p class="alt">Already have an account? <a id="toLogin" href="/login">Log in</a></p>
+  </section>
+</div>
+<script src="/nav.js"></script>
+<script src="/auth.js"></script>
+</body>
+</html>

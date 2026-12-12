@@ -1,41 +1,77 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HypeMap — test your track before release</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HypeMap — hear it before anyone else</title>
+<meta property="og:title" content="__OG_TITLE__">
+<meta property="og:description" content="__OG_DESC__">
+<meta property="og:image" content="__ORIGIN__/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:url" content="__OG_URL__">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="__OG_DESC__">
 <link rel="stylesheet" href="/style.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/account.css">
+<link rel="stylesheet" href="/landing.css">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
 </head>
-<body>
-<div class="wrap narrow">
-  <header class="brand"><span class="dot"></span>HYPEMAP</header>
-  <h1>Know where fans fall in love, and where they drop off.</h1>
-  <p class="lead">Upload 2–3 versions of an unreleased track. Fans listen blind and tap as they listen. You get a second-by-second attention map.</p>
+<body class="app">
+<div class="wrap">
+  <header class="topnav" id="topnav"></header>
 
-  <p class="small" style="margin:-12px 0 20px"><a href="/live">🎤 Just played a show? Get song-by-song reviews from the crowd with HypeMap Live →</a></p>
-  <form id="create" class="panel">
-    <div class="row">
-      <div><label for="artist">Artist name</label><input id="artist" type="text" required maxlength="120"></div>
-      <div><label for="title">Track title</label><input id="title" type="text" required maxlength="120"></div>
+  <section class="hero">
+    <p class="eyebrow">Tools for artists · free tickets for fans</p>
+    <h1>Know where fans fall in love with your track. <span class="hl">Before you release it.</span></h1>
+    <p class="lead">Upload 2–3 versions of an unreleased song. Fans listen blind, tap when a moment hits, rate and rank. You get a second-by-second attention map and the version to release.</p>
+    <div class="hero-cta">
+      <a class="btn" href="/signup?role=artist">🎤 I make music</a>
+      <a class="btn ghost" href="/signup?role=listener">🎧 I want to listen</a>
     </div>
-    <label for="question">Question for fans</label>
-    <input id="question" type="text" maxlength="200" value="Which version would you add to your playlist?">
-    <label for="count">Number of versions</label>
-    <select id="count"><option value="2">2</option><option value="3" selected>3</option></select>
-    <div id="versions"></div>
-    <p id="msg" class="small err"></p>
-    <button id="go" type="submit">Create test</button>
-  </form>
+  </section>
 
-  <div id="done" class="panel hidden">
-    <h2>Your test is live 🎉</h2>
-    <label>Share with fans</label>
-    <div class="copy"><input id="fanLink" type="text" readonly><button type="button" class="ghost" data-copy="fanLink">Copy</button></div>
-    <label>Your private dashboard (keep this link to yourself)</label>
-    <div class="copy"><input id="dashLink" type="text" readonly><button type="button" class="ghost" data-copy="dashLink">Copy</button></div>
-    <p style="margin-top:18px"><a id="openDash" class="btn" href="#">Open dashboard →</a></p>
-  </div>
+  <section class="how" aria-labelledby="howTitle">
+    <h2 id="howTitle">How it works</h2>
+    <ol class="steps3">
+      <li><span class="n">1</span><b>Upload versions</b><span>Different mixes, intros or choruses. Choose who can hear them and for how many listens.</span></li>
+      <li><span class="n">2</span><b>Fans react, blind</b><span>Random order, no names. They tap 🔥 or 💤, pin comments to a second, rate and put them in order.</span></li>
+      <li><span class="n">3</span><b>See the map</b><span>Where fans fall in love, where they drop off, which version wins, and the best 15 seconds for TikTok.</span></li>
+    </ol>
+  </section>
+
+  <section class="tiles">
+    <a class="tile" href="/live"><span class="em">🎤</span><b>Just played a show?</b><span>HypeMap Live: song-by-song reviews from the people who were in the room.</span><span class="go">Try HypeMap Live →</span></a>
+    <a class="tile" href="/signup?role=listener"><span class="em">🎟️</span><b>Fans earn free tickets</b><span>Every real review earns points. Enough points, and you’re on the guest list.</span><span class="go">Start listening →</span></a>
+  </section>
+
+  <details class="quick panel">
+    <summary><b>Quick test without an account</b> <span class="muted small">for trying it out; your private links are shown once</span></summary>
+    <form id="create">
+      <div class="row">
+        <div><label for="artist">Artist name</label><input id="artist" type="text" required maxlength="120"></div>
+        <div><label for="title">Track title</label><input id="title" type="text" required maxlength="120"></div>
+      </div>
+      <label for="question">Question for fans</label>
+      <input id="question" type="text" maxlength="200" value="Which version would you add to your playlist?">
+      <label for="count">Number of versions</label>
+      <select id="count"><option value="2">2</option><option value="3" selected>3</option></select>
+      <div id="versions"></div>
+      <p id="msg" class="small err" role="alert"></p>
+      <button id="go" type="submit">Create test</button>
+    </form>
+    <div id="done" class="hidden">
+      <h2>Your test is live 🎉</h2>
+      <label for="fanLink">Share with fans</label>
+      <div class="copy"><input id="fanLink" type="text" readonly><button type="button" class="ghost" data-copy="fanLink">Copy</button></div>
+      <label for="dashLink">Your private dashboard (keep this link to yourself)</label>
+      <div class="copy"><input id="dashLink" type="text" readonly><button type="button" class="ghost" data-copy="dashLink">Copy</button></div>
+      <p style="margin-top:18px"><a id="openDash" class="btn" href="#">Open dashboard →</a></p>
+    </div>
+  </details>
 </div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/nav.js"></script>
 <script src="/create.js"></script>
 </body>
 </html>

@@ -237,6 +237,31 @@ function publicTest(t, viewer = {}) {
   };
 }
 
+// Link previews (WhatsApp, Instagram, iMessage): absolute og:image/og:url and a title for the
+// track or artist being shared. Pages use __OG_TITLE__, __OG_DESC__ and __ORIGIN__ placeholders.
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function servePageWithPreview(req, res, file, p) {
+  fs.readFile(file, 'utf8', (err, html) => {
+    if (err) { res.writeHead(404); return res.end('Not found'); }
+    const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim().replace(/[^\w.:-]/g, '');
+    let title = 'HypeMap: hear it before anyone else', desc = 'Unreleased tracks, blind tests, and the moments fans love.';
+    let m;
+    if ((m = /^\/t\/([\w-]+)$/.exec(p)) && db.tests[m[1]]) {
+      const t = db.tests[m[1]], a = t.ownerId && db.users[t.ownerId];
+      title = `${a ? a.name : t.artist} needs your ears: “${t.title}”`;
+      desc = `Unreleased. Listen to ${t.versions.length} versions blind and help pick the one that comes out.`;
+    } else if ((m = /^\/a\/([\w-]+)$/.exec(p)) && db.users[m[1]] && db.users[m[1]].role === 'artist') {
+      title = `${db.users[m[1]].name} on HypeMap`;
+      desc = 'Follow to hear their unreleased tracks before anyone else.';
+    }
+    const out = html.replaceAll('__ORIGIN__', `${proto}://${host}`).replaceAll('__OG_TITLE__', escHtml(title)).replaceAll('__OG_DESC__', escHtml(desc))
+      .replaceAll('__OG_URL__', `${proto}://${host}${p}`);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end(out);
+  });
+}
+
 // Serves a file with HTTP Range support (needed for seeking audio, esp. Safari).
 function serveFile(req, res, file) {
   fs.stat(file, (err, st) => {
@@ -825,8 +850,12 @@ async function handle(req, res) {
     if (p === '/check') rel = '/check.html';
     if (/^\/c\/[\w-]+$/.test(p)) rel = '/concert.html';
     if (/^\/cd\/[\w-]+$/.test(p)) rel = '/concert-dashboard.html';
+    if (p === '/login' || p === '/signup') rel = '/login.html';
+    if (p === '/feed') rel = '/feed.html';
+    if (/^\/a\/[\w-]+$/.test(p)) rel = '/artist.html';
     const file = path.normalize(path.join(PUBLIC_DIR, rel));
     if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
+    if (/^\/(t|a)\/[\w-]+$/.test(p) || p === '/') return servePageWithPreview(req, res, file, p);
     return serveFile(req, res, file);
   }
   send(res, 404, { error: 'Not found' });
