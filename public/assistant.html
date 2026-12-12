@@ -39,8 +39,8 @@
   </section>
 
   <section id="thinking" class="hidden as-thinking" aria-live="polite">
-    <div class="as-spin" aria-hidden="true"></div>
-    <p><b>Preparing your setup…</b><br><span class="muted small">This takes a few seconds.</span></p>
+    <div class="as-orb" aria-hidden="true"><span></span><span></span><span></span></div>
+    <ol class="as-steps" id="steps"></ol>
   </section>
 
   <section id="planBox" class="hidden">
@@ -55,6 +55,14 @@
     <p class="lead" id="summary"></p>
     <div class="as-notes" id="notes"></div>
     <div class="as-actions" id="actions"></div>
+    <form class="as-refine panel" id="refineForm">
+      <label for="refine">💬 Want something different? Tell me and I'll update the plan.</label>
+      <div class="as-refine-row">
+        <input id="refine" type="text" maxlength="500" autocomplete="off" placeholder="e.g. make it 500 listens · drop the tickets · add a radio edit">
+        <button type="submit" id="refineGo">Update</button>
+      </div>
+      <div class="as-examples as-quick" id="quick"></div>
+    </form>
     <div class="as-bar" id="applyBar">
       <p class="small muted" id="applyHint">Untick anything you don't want. You can edit every field.</p>
       <div class="as-bar-btns">
@@ -74,6 +82,7 @@
   </section>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<script src="/sharecard.js"></script>
 <script src="/assistant.js"></script>
 </body>
 </html>
