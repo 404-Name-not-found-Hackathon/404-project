@@ -13,12 +13,17 @@ let server;
 // Fake DeepSeek API for the assistant tests: answers with whatever plan the test put in `mockPlan`
 const http = require('node:http');
 const MOCK_PORT = PORT + 1000;
-let mockPlan = { summary: 'ok', actions: [] }, mockFail = false, mockCalls = 0, mockLast = null;
+let mockPlan = { summary: 'ok', actions: [] }, mockFail = false, mockCalls = 0, mockLast = null, mockChat = 'Hello';
 const mock = http.createServer((req, res) => {
   let body = ''; req.on('data', c => { body += c; });
   req.on('end', () => {
     mockCalls++; try { mockLast = JSON.parse(body); } catch {}
     if (mockFail) { res.writeHead(500); return res.end('down'); }
+    if (mockLast && mockLast.stream) { // chat: server-sent events, a few characters at a time
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      for (let i = 0; i < mockChat.length; i += 7) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: mockChat.slice(i, i + 7) } }] })}\n\n`);
+      return res.end('data: [DONE]\n\n');
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(mockPlan) }, finish_reason: 'stop' }] }));
   });
@@ -626,4 +631,45 @@ test('assistant: change a plan by talking to it ("make it 500 listens")', async 
   assert.strictEqual((await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'again', refine: first.id })).status, 409);
   const other = await signup('artist');
   assert.strictEqual((await as(other.cookie, '/api/assistant/plans', 'POST', { prompt: 'steal it', refine: second.id })).status, 404);
+});
+
+async function chat(cookie, messages) {
+  const r = await as(cookie, '/api/assistant/chat', 'POST', { messages });
+  if (r.status !== 200) return { status: r.status };
+  const events = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
+  return { status: 200, events, text: events.filter(e => e.t === 'delta').map(e => e.text).join(''), plan: (events.find(e => e.t === 'plan') || {}).plan, done: events.find(e => e.t === 'done') };
+}
+
+test('chat: streams markdown, plan block hidden and turned into a draft plan, artists only', async () => {
+  const art = await signup('artist', 'Chat Artist'), fan = await signup('listener');
+  assert.strictEqual((await as(fan.cookie, '/api/assistant/chat', 'POST', { messages: [{ role: 'user', content: 'hi' }] })).status, 403);
+  assert.strictEqual((await as(art.cookie, '/api/assistant/chat', 'POST', { messages: [] })).status, 400);
+  assert.strictEqual((await as(art.cookie, '/api/assistant/chat', 'POST', { messages: [{ role: 'assistant', content: 'x' }] })).status, 400, 'must end with the artist');
+
+  mockChat = 'Points come from **serious reviews**.\n\n- one\n- two';
+  const q = await chat(art.cookie, [{ role: 'user', content: 'how do points work?' }]);
+  assert.strictEqual(q.text, mockChat); assert.strictEqual(q.plan, undefined); assert.strictEqual(q.done.source, 'deepseek');
+  assert.strictEqual(mockLast.stream, true); assert.ok(mockLast.messages[0].content.includes('Chat Artist'), 'gets the artist context');
+
+  mockChat = 'Here is my proposal: **3 versions, followers only**.\n\n```plan\n' + JSON.stringify({ summary: 's', actions: [
+    { type: 'create_preview', ref: 'p1', title: 'Ultima tura', versions: 3, labels: ['A', 'B', 'C'], visibility: 'followers', maxListens: 99999 },
+    { type: 'delete_everything' }] }) + '\n```';
+  const s = await chat(art.cookie, [{ role: 'user', content: 'set up Ultima tura, 3 versions, followers only' }]);
+  assert.strictEqual(s.text, 'Here is my proposal: **3 versions, followers only**.', 'the JSON never reaches the artist');
+  assert.ok(s.plan && s.plan.id); assert.strictEqual(s.plan.status, 'draft');
+  assert.strictEqual(s.plan.actions.length, 1, 'unknown actions dropped'); assert.strictEqual(s.plan.actions[0].maxListens, 10000, 'clamped');
+  assert.strictEqual((await (await as(art.cookie, '/api/me/previews')).json()).length, 0, 'nothing created before Apply');
+  const ap = await (await as(art.cookie, `/api/assistant/plans/${s.plan.id}/apply`, 'POST', {})).json();
+  assert.strictEqual(ap.status, 'applied');
+  assert.strictEqual((await (await as(art.cookie, '/api/me/previews')).json())[0].title, 'Ultima tura');
+});
+
+test('chat: falls back to a rules answer (and plan) when DeepSeek is down', async () => {
+  const art = await signup('artist');
+  mockFail = true;
+  const a = await chat(art.cookie, [{ role: 'user', content: 'Vreau să testez "Glass Heart" cu 2 versiuni, doar pentru urmăritori' }]);
+  const b = await chat(art.cookie, [{ role: 'user', content: 'cum funcționează punctele?' }]);
+  mockFail = false;
+  assert.strictEqual(a.done.source, 'rules'); assert.ok(a.plan); assert.strictEqual(a.plan.actions[0].title, 'Glass Heart'); assert.strictEqual(a.plan.actions[0].visibility, 'followers');
+  assert.ok(/Punctele/.test(b.text)); assert.strictEqual(b.plan, undefined);
 });

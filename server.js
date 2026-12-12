@@ -11,6 +11,7 @@ const { analyzeConcert, SHOW_CRITERIA, SONG_TAGS } = require('./lib/concert');
 const A = require('./lib/accounts');
 const RW = require('./lib/rewards');
 const AI = require('./lib/assistant');
+const Chat = require('./lib/chat');
 const { qrSvg } = require('./lib/qr');
 
 const PORT = process.env.PORT || 3000;
@@ -47,6 +48,7 @@ const LIMITS = {
   uploads: +process.env.LIMIT_UPLOADS_PER_HOUR || 40,   // audio uploads
   register: +process.env.LIMIT_SIGNUPS_PER_HOUR || 5,   // new accounts
   plans: +process.env.LIMIT_AI_PLANS_PER_HOUR || 20,    // AI setup plans (each one is a paid API call)
+  chat: +process.env.LIMIT_AI_CHAT_PER_HOUR || 60,      // AI chat messages (each one is a paid API call)
 };
 const MAX_TEST_BYTES = (+process.env.MAX_TEST_MB || 100) * 1024 * 1024; // all versions of one test together
 const limiters = Object.fromEntries(Object.entries(LIMITS).map(([k, max]) => [k, A.rateLimiter({ max, windowMs: HOUR })]));
@@ -284,10 +286,11 @@ function createReward(me, b) {
 // ---------- AI setup assistant helpers ----------
 const accountPlanLimit = A.rateLimiter({ max: LIMITS.plans, windowMs: HOUR });
 // per account even from localhost (each plan costs an API call)
+const accountChatLimit = A.rateLimiter({ max: LIMITS.chat, windowMs: HOUR });
 function overLimitAccount(kind, me) {
-  const k = `u:${me.id}`;
-  if (accountPlanLimit.blocked(k)) return true;
-  accountPlanLimit.fail(k); return false;
+  const k = `u:${me.id}`, lim = kind === 'chat' ? accountChatLimit : accountPlanLimit;
+  if (lim.blocked(k)) return true;
+  lim.fail(k); return false;
 }
 function assistantContext(me) {
   return { name: me.name, bio: me.bio || '', followers: followersOf(me.id),
@@ -894,6 +897,34 @@ async function handle(req, res) {
     if (parent) parent.status = 'replaced';
     db.plans[plan.id] = plan; save();
     return send(res, 201, planJson(plan));
+  }
+  // ---------- AI chat pop-up: streamed markdown answers; a setup request comes back as a normal draft plan ----------
+  // Response: newline-delimited JSON events {t:'delta',text} ... {t:'plan',plan} {t:'done',source} | {t:'error',error}
+  if (req.method === 'POST' && p === '/api/assistant/chat') {
+    if (!me) return send(res, 401, { error: 'Log in as an artist to chat with HypeMap AI' });
+    if (me.role !== 'artist') return send(res, 403, { error: 'HypeMap AI is for artists' });
+    const b = await readJson(req);
+    const messages = Chat.cleanMessages(b.messages);
+    if (!messages) return send(res, 400, { error: 'Send the conversation, ending with your message' });
+    if (overLimit('chat', req, me) || overLimitAccount('chat', me)) return tooMany(res, 'AI messages');
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+    const ev = o => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
+    const ac = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+    try {
+      const out = await Chat.chatTurn(messages, assistantContext(me), text => ev({ t: 'delta', text }), undefined, ac.signal);
+      if (out.plan) {
+        const plan = { id: newId(), ownerId: me.id, prompt: messages[messages.length - 1].content.slice(0, 1000), changes: [], parentId: null,
+          createdAt: Date.now(), status: 'draft', source: out.source, model: out.model || null, error: out.error || null, via: 'chat', ...out.plan };
+        db.plans[plan.id] = plan; save();
+        ev({ t: 'plan', plan: planJson(plan) });
+      }
+      ev({ t: 'done', source: out.source, model: out.model || null, error: out.error || null });
+    } catch (e) {
+      console.error('chat failed:', e.message);
+      ev({ t: 'error', error: 'Something went wrong. Try again.' });
+    }
+    return res.end();
   }
   if ((m = /^\/api\/assistant\/plans\/([\w-]+)(?:\/(apply|discard))?$/.exec(p))) {
     const plan = db.plans[m[1]];
