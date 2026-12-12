@@ -21,6 +21,19 @@ Rules:
 - **Daily cap: 60 points** per account (UTC day). Above it the review still counts; it just earns 0, and the answer says so.
 - Anonymous fans can still review, with no points. The fan pages invite them to log in first: "Log in to earn points toward free tickets".
 
+## Quality score: we reward serious answers, never opinions
+Rewards make people answer, but they also tempt some to click through just for points. So the points above are **multiplied by a quality score** from 0.1 to 1 (`lib/rewards.js`), computed on the server when the review is saved:
+
+- **Track test**: `0.4 + 0.6 × share of each version actually heard`, then **−25% for each red flag**:
+  - `same-rating-everywhere`: 8+ ratings, all identical
+  - `ranking-contradicts-ratings`: the fan's #1 is rated 1.5+ points lower (on average) than their last place
+  - `comment-contradicts-rating`: a negative comment on a version they rated 4.5+, or a positive one on a version they rated 1.5 or less
+  - `tap-spam`: more than 40 taps per minute heard (20+ taps)
+- **Concert review**: `0.5 + 0.5 × share of the setlist rated`, with `same-rating-everywhere` (6+ answers), `comment-contradicts-rating` and `few-songs` (less than a third of a 4+ song setlist).
+- **The opinion itself never changes the points.** A fan who honestly disliked every version earns exactly as much as one who loved them. Rewarding high ratings would teach fans to give high ratings, and the artist would lose the honest feedback the whole product is for.
+- The answer's `points` has `quality`, `flags` and a readable `reason`, e.g. `"14 of 20: quality 70%"`. The score is also stored on the session / review (`quality: {score, flags}`), so the statistics can weight or filter answers later.
+- A fan who only sends `favorite` (before #22 ships the ranking screen) still counts as having voted.
+
 ## Data (in `db`)
 ```js
 db.points  = { [userId]: [{ id, at, kind: 'track' | 'concert' | 'claim' | 'refund', ref, points, note }] }  // append-only; balance = sum
@@ -48,6 +61,13 @@ review.userId              // on concert reviews, like test sessions already hav
 Session (`POST /api/tests/:id/sessions`) and concert review answers gain `points: {earned, reason, balance}` so the fan page can celebrate.
 
 Claiming is all-or-nothing: check balance, stock and expiry, then write the `claim` entry, the voucher and `claimed + 1` in the same tick (Node is single-threaded, so no `await` in between).
+
+### Also
+- `GET /api/me/concerts` (artist): `[{id, artist, venue, date, reviews, dashboardUrl}]`, for the studio's offer form. Shows created while logged in as an artist get `ownerId`; the owner opens `/api/concerts/:id/results` without `?key=`.
+- The concert results add `reviewsFromAccounts` (reviews that could earn points).
+- One concert review per account (`409` from any device), like track tests.
+- A voucher's QR encodes `<origin>/check?code=<CODE>`, so the phone's camera app opens the door-check page. `claim` and `/api/me/vouchers` return `qr: '/qr.svg?data=…'`.
+- `POST /api/dev/points {email, points}` is **local development only** (`404` in production and from outside localhost). The seed uses it to give `fan@demo.hm` 85 points "from earlier days", one review away from the 100-point ticket.
 
 ## Pages
 | Path | Who | Owner |
