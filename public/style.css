@@ -1,3 +1,9 @@
+/* === BRAND: variables (#4) === only adds tokens; the palette below is unchanged */
+:root {
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;  /* system fonts: nothing to download */
+  --on-accent: #000;  /* text on --accent */
+  --space-1: 4px; --space-2: 8px; --space-3: 16px; --space-4: 24px; --space-5: 40px;
+}
 :root {
   --bg: #0b0b0f; --panel: #15151c; --line: #2a2a35; --text: #f2f2f5; --muted: #9a9aab;
   --love: #ff4d6d; --drop: #4dabff; --accent: #ffd166; --radius: 14px;
@@ -175,3 +181,11 @@ canvas.chart { width: 100%; height: 200px; display: block; cursor: pointer; }
 
 /* the toast is moved off screen when hidden; also hide it, so it can't peek out above a phone's toolbar */
 .toast:not(.show) { visibility: hidden; }
+
+/* === BRAND: logo (#4) ===
+   The bar logo (/assets/logo.svg, inlined so it cannot fail to load) replaces the red dot in every header:
+   classic pages (header.brand), the top nav (.nav-brand), the studio and the door check. */
+:is(header.brand, .nav-brand, .st-top, .ck-top) .dot {
+  flex: none; width: 22px; height: 22px; border-radius: 0; box-shadow: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%23ff4d6d'%3E%3Crect x='10' y='22' width='8' height='20' rx='4'/%3E%3Crect x='22' y='15' width='8' height='34' rx='4'/%3E%3Crect x='34' y='8' width='8' height='48' rx='4'/%3E%3C/g%3E%3Crect x='46' y='19' width='8' height='26' rx='4' fill='%234dabff'/%3E%3C/svg%3E") center / contain no-repeat;
+}
