@@ -90,3 +90,46 @@ test('CSV export: needs the admin key and lists taps, reach and votes', async ()
   assert.ok(lines.some(l => l.endsWith(',0,Mix A,reached,12.3')));
   assert.ok(lines.some(l => l.endsWith(',1,"Mix ""B""",favorite,')));
 });
+
+test('ratings and notes are stored, stats and reveal work', async () => {
+  const t = await newTest();
+  const r = await post(`/api/tests/${t.id}/sessions`, { fanId: 'fan-ratings1', favorite: 1, events: [], reached: { 0: 10, 1: 10 },
+    ratings: { 0: { hook: 2, vocals: 3, production: 9, vibe: 'x' }, 1: { hook: 5, vocals: 4, production: 4, vibe: 5 } },
+    notes: [{ v: 1, t: 4.26, tag: 'hook', text: 'this hook is fire' }, { v: 7, t: 1, text: 'bad version' }, { v: 0, t: 2 }] });
+  assert.strictEqual(r.status, 201);
+  const cookie = r.headers.get('set-cookie').split(';')[0];
+  const s = await (await fetch(`${BASE}/api/tests/${t.id}/stats?key=${t.adminKey}`)).json();
+  assert.strictEqual(s.ratingsCount, 6);            // production 9 and vibe 'x' rejected
+  assert.strictEqual(s.notes.length, 1);            // invalid version + empty note dropped
+  assert.strictEqual(s.notes[0].sentiment, 'positive');
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/stats?key=nope`)).status, 404);
+  // reveal only after voting
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/reveal?fan=someone-else`)).status, 403);
+  const rv = await (await fetch(`${BASE}/api/tests/${t.id}/reveal`, { headers: { Cookie: cookie } })).json();
+  assert.strictEqual(rv.myPick, 1); assert.strictEqual(rv.versions[1].label, 'Mix "B"'); assert.ok(rv.badge.name);
+});
+
+test('delete a test needs the key', async () => {
+  const t = await newTest();
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}?key=bad`, { method: 'DELETE' })).status, 404);
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}?key=${t.adminKey}`, { method: 'DELETE' })).status, 200);
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}`)).status, 404);
+});
+
+test('concert: create, code check, one review per fan, results', async () => {
+  const cr = await post('/api/concerts', { artist: 'Band', venue: 'Club', setlist: 'One\nTwo\n\nThree' });
+  assert.strictEqual(cr.status, 201);
+  const c = await cr.json();
+  const info = await (await fetch(`${BASE}/api/concerts/${c.id}`)).json();
+  assert.deepStrictEqual(info.setlist, ['One', 'Two', 'Three']);
+  assert.strictEqual(info.code, undefined, 'the code is never sent to fans');
+  const body = { fanId: 'gig-fan-0001', songs: { 0: { score: 5, tags: ['sing-along', 'nope'] }, 2: { score: 2 } }, criteria: { sound: 3, energy: 5 }, comment: 'loved it' };
+  assert.strictEqual((await post(`/api/concerts/${c.id}/reviews`, { ...body, code: '0000' === c.code ? '1111' : '0000' })).status, 403);
+  assert.strictEqual((await post(`/api/concerts/${c.id}/reviews`, { ...body, code: c.code })).status, 201);
+  assert.strictEqual((await post(`/api/concerts/${c.id}/reviews`, { ...body, code: c.code })).status, 409);
+  assert.strictEqual((await fetch(`${BASE}/api/concerts/${c.id}/results?key=bad`)).status, 404);
+  const res = await (await fetch(`${BASE}/api/concerts/${c.id}/results?key=${c.adminKey}`)).json();
+  assert.strictEqual(res.reviews, 1); assert.strictEqual(res.ranked[0], 0);
+  assert.deepStrictEqual(res.songs[0].tags.map(x => x.tag), ['sing-along']);
+  assert.strictEqual(res.comments[0].sentiment, 'positive');
+});

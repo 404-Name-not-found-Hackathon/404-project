@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HypeMap Live — show dashboard</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/concert.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+</head>
+<body>
+<div class="wrap">
+  <header class="brand"><span class="dot"></span>HYPEMAP <span class="pill">LIVE</span> <span class="muted small" style="font-weight:400">· show dashboard</span></header>
+  <h1 id="title">Loading…</h1>
+  <p class="lead" id="sub"></p>
+
+  <div class="stats">
+    <div class="stat"><span class="muted small">Reviews</span><b id="sReviews">0</b></div>
+    <div class="stat"><span class="muted small">Crowd favourite</span><b id="sFav">–</b></div>
+    <div class="stat"><span class="muted small">Show rating</span><b id="sShow">–</b></div>
+    <div class="stat"><span class="muted small">Weakest spot</span><b id="sWeak">–</b></div>
+  </div>
+
+  <div class="panel"><h2>What the data says</h2><ul class="insights" id="findings"><li class="muted">Waiting for the first reviews…</li></ul></div>
+
+  <div class="cd-grid">
+    <div class="panel">
+      <h2>Setlist ranking</h2>
+      <p class="help">Dot = rater-corrected average (harsh and generous fans balanced out). Bar = 95% confidence interval. Red line = show average. Ranked by Bayesian average, so a song with 3 reviews can't beat one with 30 by luck.</p>
+      <div id="setlist"></div>
+    </div>
+    <div>
+      <div class="panel stage-qr">
+        <h2>Put this on the screen</h2>
+        <img id="qr" alt="QR code for fans">
+        <p class="code-label" style="color:var(--muted)">Show code</p>
+        <p class="code" id="code">0000</p>
+        <p class="help">Fans need the code, so only people who were at the venue can review.</p>
+      </div>
+      <div class="panel">
+        <h2>The night</h2>
+        <div id="criteria"></div>
+      </div>
+      <div class="panel">
+        <h2>What fans said</h2>
+        <div id="comments"><p class="muted small">No comments yet.</p></div>
+      </div>
+    </div>
+  </div>
+  <p class="small muted">Updates every 5 seconds.</p>
+</div>
+<script src="/concert-dashboard.js"></script>
+</body>
+</html>

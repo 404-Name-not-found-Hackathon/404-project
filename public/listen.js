@@ -6,7 +6,18 @@ const audio = $('audio');
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 let test, order = [], step = 0, favorite = null;
-const events = [], reached = {};
+const events = [], reached = {}, ratings = {}, notes = [];
+const CRITERIA = [
+  { key: 'hook', label: 'Hook', emoji: '🪝', hint: 'Does it stick in your head?' },
+  { key: 'vocals', label: 'Vocals', emoji: '🎤', hint: 'Voice, flow, delivery' },
+  { key: 'production', label: 'Production', emoji: '🎛️', hint: 'Beat, mix, sound' },
+  { key: 'vibe', label: 'Vibe', emoji: '✨', hint: 'Would you replay it?' },
+];
+const NOTE_TAGS = [
+  ['hook', '🪝 Hook'], ['beat-drop', '💥 Beat drop'], ['vocals', '🎤 Vocals'], ['chills', '🥶 Chills'], ['lyrics', '📝 Lyrics'],
+  ['too-long', '🐌 Too long'], ['boring', '😴 Boring'], ['muddy-mix', '🌫️ Muddy mix'], ['repetitive', '🔁 Repetitive'],
+];
+let coachShown = false;
 const lastTap = { love: 0, drop: 0 };
 const peaks = {};            // version idx -> Float32Array of bar heights (0..1)
 const BARS = 96;
@@ -26,13 +37,14 @@ const fanId = getFanId();
 const doneKey = `hm_done_${testId}`;
 
 function show(id) {
-  ['intro', 'player', 'vote', 'thanks'].forEach(s => $(s).classList.toggle('hidden', s !== id));
+  ['intro', 'player', 'rate', 'vote', 'thanks'].forEach(s => $(s).classList.toggle('hidden', s !== id));
   window.scrollTo(0, 0);
 }
 function showAlreadyDone() {
   show('thanks');
   $('thanksTitle').textContent = 'Already counted 👌';
-  $('thanksText').textContent = 'You already sent feedback for this track. Thanks for helping the artist!';
+  $('thanksText').textContent = 'You already sent feedback for this track. Here is how everyone voted so far:';
+  showReveal();
 }
 
 // ---------- load test ----------
@@ -113,6 +125,10 @@ function drawWave() {
     const x = (e.t / d) * W, y = e.type === 'love' ? 6 : H - 6;
     g.fillStyle = css(`--${e.type}`); g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill();
   }
+  for (const n of notes) {
+    if (n.v !== v) continue;
+    g.font = '15px system-ui'; g.textAlign = 'center'; g.fillText('💬', (n.t / d) * W, H - 2);
+  }
   // playhead
   g.fillStyle = '#fff'; g.fillRect(prog * W - 1, mid - H * 0.45, 2, H * 0.9);
 }
@@ -129,7 +145,7 @@ function load(i) {
   $('step').textContent = `Blind test · ${i + 1} of ${order.length}`;
   $('trackName').textContent = `Version ${i + 1}`;
   [...$('dots').children].forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'on' : ''; });
-  $('next').textContent = i === order.length - 1 ? 'Finish & vote ✓' : 'Next version ⏭';
+  $('next').textContent = 'Rate it ⏭';
   $('dur').textContent = v.duration ? fmt(v.duration) : '–';
   updateCounts();
   reached[order[i]] = 0;
@@ -155,7 +171,10 @@ audio.ontimeupdate = () => {
   $('time').textContent = fmt(audio.currentTime);
   if (isFinite(audio.duration)) $('dur').textContent = fmt(audio.duration);
 };
-audio.onplay = () => { setPaused(false); $('tapPlay').classList.add('hidden'); };
+audio.onplay = () => {
+  setPaused(false); $('tapPlay').classList.add('hidden');
+  if (!coachShown && step === 0) { coachShown = true; $('coach').classList.remove('hidden'); setTimeout(() => $('coach').classList.add('hidden'), 4500); }
+};
 audio.onpause = () => setPaused(true);
 audio.onended = () => { reached[order[step]] = audio.duration; next(); };
 
@@ -163,6 +182,7 @@ function updateCounts() {
   const v = order[step];
   $('cLove').textContent = `🔥 ${events.filter(e => e.v === v && e.type === 'love').length}`;
   $('cDrop').textContent = `💤 ${events.filter(e => e.v === v && e.type === 'drop').length}`;
+  $('cNote').textContent = `💬 ${notes.filter(n => n.v === v).length}`;
 }
 
 // ---------- taps ----------
@@ -174,6 +194,7 @@ function tap(type, ev) {
   if (now - lastTap[type] < 600) return; // one tap per 0.6s, so mashing doesn't skew data
   lastTap[type] = now;
   events.push({ v: order[step], t: audio.currentTime, type });
+  if (type === 'love') $('coach').classList.add('hidden');
   updateCounts();
   b.classList.add('pulse'); setTimeout(() => b.classList.remove('pulse'), 140);
   if (navigator.vibrate) navigator.vibrate(type === 'love' ? 18 : [8, 40, 8]);
@@ -210,13 +231,81 @@ document.addEventListener('keydown', e => {
 // ---------- vote ----------
 function next() {
   audio.pause();
-  if (step < order.length - 1) return load(step + 1);
+  closeSheet();
+  showRate();
+}
+
+// ---------- rating after each version ----------
+function showRate() {
+  const v = order[step], last = step === order.length - 1;
+  show('rate');
+  $('rateStep').textContent = `Version ${step + 1} of ${order.length}`;
+  $('rateTitle').textContent = `How was Version ${step + 1}?`;
+  $('rateNext').textContent = last ? 'Continue to vote' : 'Next version ⏭';
+  const cur = ratings[v] || {};
+  $('rateRows').innerHTML = CRITERIA.map(c => `
+    <div class="rate-row" data-c="${c.key}">
+      <div class="rate-label"><b>${c.emoji} ${c.label}</b><small>${c.hint}</small></div>
+      <div class="stars">${[1, 2, 3, 4, 5].map(k => `<button data-k="${k}" class="${cur[c.key] === k ? 'sel' : ''}" aria-label="${c.label} ${k} of 5">${k}</button>`).join('')}</div>
+    </div>`).join('');
+  $('rateNext').disabled = Object.keys(cur).length < CRITERIA.length;
+}
+$('rateRows').onclick = e => {
+  const b = e.target.closest('button[data-k]'); if (!b) return;
+  const row = b.closest('.rate-row'), v = order[step];
+  ratings[v] = ratings[v] || {};
+  ratings[v][row.dataset.c] = +b.dataset.k;
+  row.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+  row.classList.add('done');
+  if (navigator.vibrate) navigator.vibrate(8);
+  $('rateNext').disabled = Object.keys(ratings[v]).length < CRITERIA.length;
+};
+function afterRate() {
+  if (step < order.length - 1) { show('player'); return load(step + 1); }
+  showVote();
+}
+$('rateNext').onclick = afterRate;
+$('rateSkip').onclick = () => { delete ratings[order[step]]; afterRate(); };
+
+// ---------- comment pinned to a second ----------
+let draft = null;
+function openSheet() {
+  if ($('player').classList.contains('hidden')) return;
+  draft = { v: order[step], t: audio.currentTime, tag: null };
+  $('noteAt').textContent = fmt(draft.t);
+  $('noteChips').innerHTML = NOTE_TAGS.map(([k, l]) => `<button data-tag="${k}">${l}</button>`).join('');
+  $('noteText').value = ''; $('noteSave').disabled = true;
+  $('sheet').classList.remove('hidden'); $('sheetBg').classList.remove('hidden');
+}
+function closeSheet() { $('sheet').classList.add('hidden'); $('sheetBg').classList.add('hidden'); draft = null; }
+const canSave = () => { $('noteSave').disabled = !(draft && (draft.tag || $('noteText').value.trim())); };
+$('noteBtn').onclick = openSheet;
+$('noteCancel').onclick = closeSheet;
+$('sheetBg').onclick = closeSheet;
+$('noteText').oninput = canSave;
+$('noteText').onkeydown = e => { if (e.key === 'Enter' && !$('noteSave').disabled) $('noteSave').click(); };
+$('noteChips').onclick = e => {
+  const b = e.target.closest('button'); if (!b || !draft) return;
+  draft.tag = draft.tag === b.dataset.tag ? null : b.dataset.tag;
+  [...$('noteChips').children].forEach(c => c.classList.toggle('sel', c.dataset.tag === draft.tag));
+  canSave();
+};
+$('noteSave').onclick = () => {
+  if (!draft) return;
+  notes.push({ v: draft.v, t: draft.t, tag: draft.tag, text: $('noteText').value.trim().slice(0, 140) });
+  closeSheet(); updateCounts();
+  const r = $('noteBtn').getBoundingClientRect();
+  burst(r.left + r.width / 2, r.top, ['📌', '💬'], 4);
+};
+
+function showVote() {
   show('vote');
   $('question').textContent = test.question;
   $('choices').innerHTML = order.map((v, i) => {
     const love = events.filter(e => e.v === v && e.type === 'love').length, drop = events.filter(e => e.v === v && e.type === 'drop').length;
     const heard = reached[v] ? fmt(reached[v]) : '0:00';
-    return `<button data-v="${v}"><span><b>Version ${i + 1}</b><span class="meta">🔥 ${love} · 💤 ${drop} · heard ${heard}</span></span><span class="check"></span></button>`;
+    const r = ratings[v], avg = r ? (Object.values(r).reduce((a, b) => a + b, 0) / Object.values(r).length).toFixed(1) : null;
+    return `<button data-v="${v}"><span><b>Version ${i + 1}</b><span class="meta">${avg ? `⭐ ${avg} · ` : ''}🔥 ${love} · 💤 ${drop} · heard ${heard}</span></span><span class="check"></span></button>`;
   }).join('');
 }
 $('next').onclick = next;
@@ -234,7 +323,7 @@ $('submit').onclick = async () => {
   let r;
   try {
     r = await fetch(`/api/tests/${testId}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ events, reached, favorite, fanId }) });
+      body: JSON.stringify({ events, reached, favorite, fanId, ratings, notes }) });
   } catch { r = null; }
   if (r && r.status === 409) { try { localStorage.setItem(doneKey, '1'); } catch {} return showAlreadyDone(); }
   if (!r || !r.ok) { $('msg').textContent = 'Could not send. Check your connection and try again.'; $('submit').disabled = false; $('submit').textContent = 'Try again'; return; }
@@ -247,7 +336,31 @@ $('submit').onclick = async () => {
   }
   const W = innerWidth;
   for (let k = 0; k < 5; k++) setTimeout(() => burst(W * (0.15 + 0.7 * Math.random()), innerHeight * 0.75, ['🔥', '✨', '🎶', '❤️'], 6), k * 180);
+  showReveal();
 };
+
+// ---------- after voting: which version was which, how everyone voted, listener type ----------
+async function showReveal() {
+  let r;
+  try { r = await (await fetch(`/api/tests/${testId}/reveal?fan=${encodeURIComponent(fanId || '')}`)).json(); } catch { return; }
+  if (!r || r.error) return;
+  const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pos = v => { const i = order.indexOf(v); return i >= 0 ? `Version ${i + 1}` : ''; };
+  if (r.badge) {
+    $('thanksEmoji').textContent = r.badge.emoji;
+    $('badgeCard').innerHTML = `<p class="eyebrow">Your listener type</p><h2>${r.badge.emoji} ${esc(r.badge.name)}</h2><p class="muted">${esc(r.badge.text)}</p>
+      ${r.traits && r.traits.length ? `<div class="traits">${r.traits.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}`;
+  } else $('badgeCard').classList.add('hidden');
+  const max = Math.max(...r.versions.map(v => v.share), 0.0001);
+  $('revealBars').innerHTML = [...r.versions].sort((a, b) => b.share - a.share).map(v => `
+    <div class="rbar ${v.idx === r.myPick ? 'mine' : ''}">
+      <div class="rbar-top"><span><b>${esc(v.label)}</b> <span class="muted small">${pos(v.idx)}${v.idx === r.myPick ? ' · your pick' : ''}</span></span><b>${Math.round(v.share * 100)}%</b></div>
+      <div class="rbar-track"><div style="width:${Math.max(3, 100 * v.share / max)}%"></div></div>
+    </div>`).join('');
+  $('revealNote').textContent = `${r.total} ${r.total === 1 ? 'fan has' : 'fans have'} voted so far. The names are the artist's working titles.`
+    + (r.agree != null ? ` ${Math.round(r.agree * 100)}% of fans agree with you.` : '');
+  $('reveal').classList.remove('hidden');
+}
 
 // ---------- share ----------
 $('share').onclick = async () => {
