@@ -663,6 +663,7 @@ async function handle(req, res) {
     if (/^\/d\/[\w-]+$/.test(p)) rel = '/dashboard.html';
     if (p === '/live') rel = '/live.html';
     if (p === '/studio') rel = '/studio.html';
+    if (p === '/check') rel = '/check.html';
     if (/^\/c\/[\w-]+$/.test(p)) rel = '/concert.html';
     if (/^\/cd\/[\w-]+$/.test(p)) rel = '/concert-dashboard.html';
     const file = path.normalize(path.join(PUBLIC_DIR, rel));

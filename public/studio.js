@@ -27,6 +27,7 @@ async function boot() {
   $('hello').textContent = `${me.name}’s previews`;
   $('pName').value = me.name; $('pBio').value = me.bio || '';
   show('app');
+  document.dispatchEvent(new CustomEvent('hm:me', { detail: me }));
   if (new URLSearchParams(location.search).get('new')) openCreate();
   await loadPreviews();
 }
