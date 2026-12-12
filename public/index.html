@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HypeMap — test your track before release</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+</head>
+<body>
+<div class="wrap narrow">
+  <header class="brand"><span class="dot"></span>HYPEMAP</header>
+  <h1>Know where fans fall in love, and where they drop off.</h1>
+  <p class="lead">Upload 2–3 versions of an unreleased track. Fans listen blind and tap as they listen. You get a second-by-second attention map.</p>
+
+  <form id="create" class="panel">
+    <div class="row">
+      <div><label for="artist">Artist name</label><input id="artist" type="text" required maxlength="120"></div>
+      <div><label for="title">Track title</label><input id="title" type="text" required maxlength="120"></div>
+    </div>
+    <label for="question">Question for fans</label>
+    <input id="question" type="text" maxlength="200" value="Which version would you add to your playlist?">
+    <label for="count">Number of versions</label>
+    <select id="count"><option value="2">2</option><option value="3" selected>3</option></select>
+    <div id="versions"></div>
+    <p id="msg" class="small err"></p>
+    <button id="go" type="submit">Create test</button>
+  </form>
+
+  <div id="done" class="panel hidden">
+    <h2>Your test is live 🎉</h2>
+    <label>Share with fans</label>
+    <div class="copy"><input id="fanLink" type="text" readonly><button type="button" class="ghost" data-copy="fanLink">Copy</button></div>
+    <label>Your private dashboard (keep this link to yourself)</label>
+    <div class="copy"><input id="dashLink" type="text" readonly><button type="button" class="ghost" data-copy="dashLink">Copy</button></div>
+    <p style="margin-top:18px"><a id="openDash" class="btn" href="#">Open dashboard →</a></p>
+  </div>
+</div>
+<script src="/create.js"></script>
+</body>
+</html>

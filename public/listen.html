@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HypeMap — listen</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+</head>
+<body>
+<div class="wrap narrow">
+  <header class="brand"><span class="dot"></span>HYPEMAP</header>
+
+  <section id="intro">
+    <h1 id="hTitle">Loading…</h1>
+    <p class="lead" id="hSub"></p>
+    <div class="panel">
+      <p><b>How it works:</b> you'll hear <span id="nCount"></span> versions of an unreleased track, in random order.</p>
+      <p>🔥 Tap <b>Love this</b> whenever a moment hits you.<br>💤 Tap <b>Losing me</b> when you'd skip.<br>⏭ Move on whenever you want. Skipping is useful data too.</p>
+      <p class="small muted">Keyboard: ↑ love · ↓ losing me · → next</p>
+    </div>
+    <button id="start">Start listening</button>
+  </section>
+
+  <section id="player" class="hidden">
+    <p class="muted" id="step"></p>
+    <h1 id="trackName"></h1>
+    <div class="progress"><div id="bar"></div></div>
+    <div class="marks" id="marks"></div>
+    <p class="small muted"><span id="time">0:00</span> / <span id="dur">–</span></p>
+    <div class="tapzone">
+      <button class="tap love" id="love"><span>🔥</span>Love this</button>
+      <button class="tap drop" id="drop"><span>💤</span>Losing me</button>
+    </div>
+    <p style="margin-top:20px; display:flex; gap:10px">
+      <button class="ghost" id="pause">Pause</button>
+      <button class="ghost" id="next">Next track ⏭</button>
+    </p>
+  </section>
+
+  <section id="vote" class="hidden">
+    <h1 id="question"></h1>
+    <div class="choices" id="choices"></div>
+    <button id="submit" disabled>Send my feedback</button>
+    <p id="msg" class="small err"></p>
+  </section>
+
+  <section id="thanks" class="hidden">
+    <h1>Thank you! 🙌</h1>
+    <p class="lead">Your taps go straight to the artist and help shape the final release.</p>
+  </section>
+</div>
+<audio id="audio" preload="auto"></audio>
+<script src="/listen.js"></script>
+</body>
+</html>

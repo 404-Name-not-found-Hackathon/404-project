@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HypeMap — dashboard</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+</head>
+<body>
+<div class="wrap">
+  <header class="brand"><span class="dot"></span>HYPEMAP <span class="muted small" style="font-weight:400">· artist dashboard</span></header>
+  <h1 id="title">Loading…</h1>
+  <p class="lead" id="sub"></p>
+
+  <div class="panel">
+    <label style="margin-top:0">Fan link</label>
+    <div class="copy"><input id="fanLink" type="text" readonly><button class="ghost" id="copy">Copy</button></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><span class="muted small">Fans listened</span><b id="sFans">0</b></div>
+    <div class="stat"><span class="muted small">Winner</span><b id="sWinner">–</b></div>
+    <div class="stat"><span class="muted small">🔥 Love taps</span><b id="sLove">0</b></div>
+    <div class="stat"><span class="muted small">💤 Drop taps</span><b id="sDrop">0</b></div>
+  </div>
+
+  <div class="panel"><h2>What the data says</h2><ul class="insights" id="insights"><li class="muted">Waiting for the first fans…</li></ul></div>
+
+  <div id="charts"></div>
+  <p class="small muted">Click anywhere on a chart to play that version from that second. Updates every 5 seconds.</p>
+</div>
+<audio id="audio"></audio>
+<script src="/dashboard.js"></script>
+</body>
+</html>

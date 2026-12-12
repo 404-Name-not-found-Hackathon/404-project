@@ -1,0 +1,57 @@
+:root {
+  --bg: #0b0b0f; --panel: #15151c; --line: #2a2a35; --text: #f2f2f5; --muted: #9a9aab;
+  --love: #ff4d6d; --drop: #4dabff; --accent: #ffd166; --radius: 14px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--accent); }
+.wrap { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
+.narrow { max-width: 560px; }
+header.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; font-weight: 800; letter-spacing: .5px; }
+header.brand .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--love); box-shadow: 0 0 16px var(--love); }
+h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.1; margin: 0 0 12px; }
+h2 { font-size: 20px; margin: 0 0 12px; }
+p.lead { color: var(--muted); font-size: 18px; margin: 0 0 28px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
+label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+input[type=text], select { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+  background: #0f0f14; color: var(--text); font-size: 16px; }
+input[type=file] { color: var(--muted); }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+button, .btn { appearance: none; border: 0; border-radius: 999px; padding: 14px 22px; font-weight: 700; font-size: 15px;
+  cursor: pointer; background: var(--text); color: #000; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+button.ghost, .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+button:disabled { opacity: .4; cursor: not-allowed; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.err { color: var(--love); }
+.copy { display: flex; gap: 8px; } .copy input { flex: 1; }
+.hidden { display: none !important; }
+
+/* listening */
+.tapzone { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+.tap { height: 140px; border-radius: 20px; font-size: 22px; flex-direction: column; justify-content: center; transition: transform .08s; }
+.tap span { font-size: 40px; }
+.tap.love { background: var(--love); color: #fff; }
+.tap.drop { background: var(--drop); color: #fff; }
+.tap:active, .tap.pulse { transform: scale(.95); }
+.progress { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 16px 0 6px; }
+.progress > div { height: 100%; width: 0; background: var(--accent); transition: width .2s linear; }
+.marks { position: relative; height: 14px; }
+.marks i { position: absolute; top: 0; width: 3px; height: 12px; border-radius: 2px; }
+.choices { display: grid; gap: 10px; margin: 16px 0; }
+.choices button { justify-content: center; background: #0f0f14; color: var(--text); border: 1px solid var(--line); }
+.choices button.sel { background: var(--accent); color: #000; }
+
+/* dashboard */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.stat b { display: block; font-size: 28px; }
+.insights li { margin-bottom: 6px; }
+canvas.chart { width: 100%; height: 200px; display: block; cursor: pointer; }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.badge { display: inline-block; background: var(--accent); color: #000; border-radius: 99px; padding: 2px 10px; font-size: 12px; font-weight: 800; margin-left: 8px; vertical-align: middle; }
+.vhead { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 600px) { .row { grid-template-columns: 1fr; } .tap { height: 120px; } }
