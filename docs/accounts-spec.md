@@ -78,3 +78,10 @@ Adds demo accounts, all with password `demo1234`: `artist@demo.hm` (owns the dem
 - Winner: most 1st places; ties broken by the better average rank, then by completion.
 - `/reveal` adds `myRanking` (the fan's order; `[favorite]` for old sessions) and `crowdRanking` (version indexes by average place), and `avgRank` / `firsts` on each version.
 
+## Ready previews, viewer state, limits (#25)
+- A preview is **ready** only when every version has its audio. Until then it is left out of `/api/feed`, `/api/artists`, `/api/artists/:id` and the counts, and `POST /api/tests/:id/start` returns `409 {notReady: true}`. `previewJson` (feed, profile, `/api/me/previews`) has `ready`, so the studio can show "Upload incomplete".
+- `GET /api/tests/:id[?fan=<fanId>]` tells the page what will happen before play: `visibility`, `expired`, `ready`, `canListen` and `reason` (`not-ready` / `login` / `not-following` / `expired` / `null`) for the current viewer (account cookie, or `?fan=` / `hm_fan` cookie). A viewer who already started can still listen after expiry, and the owner always can.
+- `GET /api/me` returns `200 {user: null}` when logged out (no red 401 in the console). `PATCH /api/me` still needs a login (`401`).
+- Signed audio links last about 2 h. When one fails, the page calls `POST /api/tests/:id/start` again: for someone who already started it is free (no new listen, works even after expiry) and returns fresh links. `listen.js` does this on the audio `error` event and resumes at the same second.
+- Abuse limits per client IP (the last `X-Forwarded-For` entry) and per account: 10 new tests, 40 uploads and 5 sign-ups per hour (`429 {rateLimited: true}`), and at most 100 MB of audio per test (`413`). Override with `LIMIT_TESTS_PER_HOUR`, `LIMIT_UPLOADS_PER_HOUR`, `LIMIT_SIGNUPS_PER_HOUR` and `MAX_TEST_MB`. Requests from localhost (seed, tests) are not limited.
+

@@ -48,7 +48,7 @@ function showAlreadyDone() {
 }
 
 // ---------- load test ----------
-fetch(`/api/tests/${testId}`).then(r => r.json()).then(t => {
+fetch(`/api/tests/${testId}${fanId ? `?fan=${encodeURIComponent(fanId)}` : ""}`).then(r => r.json()).then(t => {
   if (t.error) { $('hTitle').textContent = 'This test does not exist.'; $('hSub').textContent = 'Check the link you got from the artist.'; return; }
   test = t;
   let done = t.alreadyVoted;
@@ -198,6 +198,26 @@ audio.onplay = () => {
   if (!coachShown && step === 0) { coachShown = true; $('coach').classList.remove('hidden'); setTimeout(() => $('coach').classList.add('hidden'), 4500); }
 };
 audio.onpause = () => setPaused(true);
+// Signed audio links expire after ~2 h. If a fan comes back to a paused tab, ask /start again
+// (it hands fresh links to anyone who already started) and resume where they were.
+let refreshing = false;
+audio.addEventListener('error', async () => {
+  if (!test || !test.owned || refreshing || $('player').classList.contains('hidden')) return;
+  refreshing = true;
+  const at = audio.currentTime, i = step;
+  try {
+    const r = await fetch(`/api/tests/${testId}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fanId }) });
+    if (r.ok) {
+      const res = await r.json();
+      res.audio.forEach((u, k) => { if (test.versions[k]) test.versions[k].audioUrl = u; });
+      if (step === i) {
+        audio.src = test.versions[order[i]].audioUrl;
+        audio.addEventListener('loadedmetadata', () => { audio.currentTime = at; play(); }, { once: true });
+      }
+    }
+  } catch {}
+  setTimeout(() => { refreshing = false; }, 5000);
+});
 audio.onended = () => { reached[order[step]] = audio.duration; next(); };
 
 function updateCounts() {

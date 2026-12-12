@@ -33,6 +33,32 @@ const AUDIO_SECRET = process.env.AUDIO_SECRET || (() => {
   const s = crypto.randomBytes(32).toString('base64url'); fs.writeFileSync(SECRET_FILE, s, { mode: 0o600 }); return s;
 })();
 const loginLimit = A.rateLimiter();
+
+// Abuse limits for the public deploy (per client IP and, when logged in, per account). Override with env vars.
+const HOUR = 3600 * 1000;
+const LIMITS = {
+  tests: +process.env.LIMIT_TESTS_PER_HOUR || 10,       // new tests / previews
+  uploads: +process.env.LIMIT_UPLOADS_PER_HOUR || 40,   // audio uploads
+  register: +process.env.LIMIT_SIGNUPS_PER_HOUR || 5,   // new accounts
+};
+const MAX_TEST_BYTES = (+process.env.MAX_TEST_MB || 100) * 1024 * 1024; // all versions of one test together
+const limiters = Object.fromEntries(Object.entries(LIMITS).map(([k, max]) => [k, A.rateLimiter({ max, windowMs: HOUR })]));
+// Railway's proxy appends the real client address as the LAST X-Forwarded-For entry (earlier ones can be forged)
+function clientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
+  return xff.length ? xff[xff.length - 1] : (req.socket.remoteAddress || '');
+}
+const isLoopback = ip => ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+// true if over the limit; otherwise counts this request. Local requests (npm run seed, tests) are not limited.
+function overLimit(kind, req, me) {
+  const ip = clientIp(req);
+  if (isLoopback(ip)) return false;
+  const keys = [`ip:${ip}`, ...(me ? [`u:${me.id}`] : [])], lim = limiters[kind];
+  if (keys.some(k => lim.blocked(k))) return true;
+  keys.forEach(k => lim.fail(k));
+  return false;
+}
+const tooMany = (res, what) => send(res, 429, { error: `Too many ${what} from here. Try again in an hour.`, rateLimited: true });
 function save() {
   const tmp = DB_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
@@ -135,11 +161,23 @@ function canAccess(t, me) {
   if ((t.visibility || 'link') !== 'followers') return true;
   return !!me && (me.id === t.ownerId || follows(me.id, t.ownerId));
 }
+// A preview is ready only when every version has its audio file (an interrupted upload stays hidden from fans)
+const isReady = t => t.versions.length > 0 && t.versions.every(v => !!v.file);
 function previewJson(t) {
   const listens = listensOf(t), max = t.maxListens ?? null, owner = t.ownerId && db.users[t.ownerId];
   return { id: t.id, title: t.title, artistId: t.ownerId || null, artistName: owner ? owner.name : t.artist,
     versions: t.versions.length, listens, maxListens: max, listensLeft: max == null ? null : Math.max(0, max - listens),
-    expired: isExpired(t), visibility: t.visibility || 'link', publishedAt: t.publishedAt || t.createdAt };
+    expired: isExpired(t), ready: isReady(t), visibility: t.visibility || 'link', publishedAt: t.publishedAt || t.createdAt };
+}
+// What this viewer can do with a preview, before they press play: { canListen, reason }
+// reason: 'not-ready' | 'login' | 'not-following' | 'expired' | null. Someone who already started can always finish.
+function viewerState(t, me, fanKey) {
+  const isOwner = !!me && me.id === t.ownerId;
+  if (!isReady(t)) return { canListen: false, reason: 'not-ready' };
+  if (!canAccess(t, me)) return { canListen: false, reason: me ? 'not-following' : 'login' };
+  const started = !!fanKey && (t.listens || []).some(l => l.fanKey === fanKey);
+  if (isExpired(t) && !isOwner && !started) return { canListen: false, reason: 'expired' };
+  return { canListen: true, reason: null };
 }
 const testsOwnedBy = id => Object.values(db.tests).filter(t => t.ownerId === id);
 const testForFile = file => Object.values(db.tests).find(t => t.versions.some(v => v.file === file));
@@ -148,13 +186,15 @@ function parseMaxListens(x) {
   const n = Number(x);
   return Number.isInteger(n) && n >= 1 && n <= 10000 ? { ok: true, value: n } : { ok: false };
 }
-function publicTest(t) {
+function publicTest(t, viewer = {}) {
   const owned = !!t.ownerId;
   return {
     id: t.id, title: t.title, artist: t.artist, question: t.question,
     versions: t.versions.map((v, i) => ({ idx: i, audioUrl: v.file && !owned ? `/audio/${v.file}` : null, duration: v.duration })),
-    ...(owned ? { owned: true, artistId: t.ownerId, visibility: t.visibility || 'link', maxListens: t.maxListens ?? null,
-      listensLeft: t.maxListens == null ? null : Math.max(0, t.maxListens - listensOf(t)), expired: isExpired(t) } : {}),
+    visibility: t.visibility || 'link', expired: isExpired(t), ready: isReady(t),
+    ...viewerState(t, viewer.me, viewer.fanKey),
+    ...(owned ? { owned: true, artistId: t.ownerId, maxListens: t.maxListens ?? null,
+      listensLeft: t.maxListens == null ? null : Math.max(0, t.maxListens - listensOf(t)) } : {}),
   };
 }
 
@@ -189,6 +229,7 @@ async function handle(req, res) {
 
   // Create a test: { title, artist, question?, versionCount (2-3) }
   if (req.method === 'POST' && p === '/api/tests') {
+    if (overLimit('tests', req, me)) return tooMany(res, 'new tests');
     const b = await readJson(req);
     const title = String(b.title || '').trim().slice(0, 120);
     const artist = String(b.artist || '').trim().slice(0, 120);
@@ -219,7 +260,14 @@ async function handle(req, res) {
     if (!v) return send(res, 404, { error: 'No such version' });
     const ext = AUDIO_EXT[(req.headers['content-type'] || '').split(';')[0].trim()];
     if (!ext) return send(res, 415, { error: 'Upload an audio file (mp3, wav, m4a, ogg, webm, flac)' });
+    if (overLimit('uploads', req, me)) return tooMany(res, 'uploads');
     const buf = await readBody(req, MAX_AUDIO_BYTES);
+    // cap all versions of one test together (replacing a version doesn't count the old file)
+    const others = test.versions.reduce((sum, o, i) => {
+      if (i === +m[2] || !o.file) return sum;
+      try { return sum + fs.statSync(path.join(UPLOAD_DIR, o.file)).size; } catch { return sum; }
+    }, 0);
+    if (others + buf.length > MAX_TEST_BYTES) return send(res, 413, { error: `All versions together can be at most ${Math.round(MAX_TEST_BYTES / 1048576)} MB` });
     const file = `${test.id}_${m[2]}_${newId(3)}${ext}`;
     fs.writeFileSync(path.join(UPLOAD_DIR, file), buf);
     if (v.file) fs.rm(path.join(UPLOAD_DIR, v.file), () => {});
@@ -238,7 +286,9 @@ async function handle(req, res) {
     if (!validFanId(fan)) { fan = newId(12); res.setHeader('Set-Cookie', fanCookie(fan)); }
     // also true when this account already voted from another device
     const alreadyVoted = (db.sessions[test.id] || []).some(s => s.fanId === fan || (me && s.userId === me.id));
-    return send(res, 200, { ...publicTest(test), alreadyVoted, fans: (db.sessions[test.id] || []).length });
+    const qFan = url.searchParams.get('fan');
+    const fanKey = me ? `u:${me.id}` : `f:${validFanId(qFan) ? qFan : fan}`;
+    return send(res, 200, { ...publicTest(test, { me, fanKey }), alreadyVoted, fans: (db.sessions[test.id] || []).length });
   }
 
   // Fan submits a listening session
@@ -394,6 +444,7 @@ async function handle(req, res) {
   // ---------- accounts ----------
   if (req.method === 'POST' && p === '/api/auth/register') {
     const v = A.validateRegistration(await readJson(req));
+    if (!v.error && overLimit('register', req, null)) return tooMany(res, 'new accounts');
     if (v.error) return send(res, 400, { error: v.error });
     if (Object.values(db.users).some(u => u.email === v.email)) return send(res, 409, { error: 'An account with this email already exists. Log in instead.' });
     const { hash, salt } = await A.hashPassword(v.password);
@@ -421,6 +472,7 @@ async function handle(req, res) {
     return send(res, 200, { ok: true });
   }
   if (p === '/api/me' && (req.method === 'GET' || req.method === 'PATCH')) {
+    if (!me && req.method === 'GET') return send(res, 200, { user: null }); // logged out is a normal state, not an error
     if (!me) return send(res, 401, { error: 'Not logged in' });
     if (req.method === 'PATCH') {
       const b = await readJson(req);
@@ -439,14 +491,14 @@ async function handle(req, res) {
   if (req.method === 'GET' && p === '/api/artists') {
     const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
     const list = Object.values(db.users).filter(u => u.role === 'artist' && (!q || u.name.toLowerCase().includes(q)))
-      .map(u => ({ ...userJson(u), followers: followersOf(u.id), previews: testsOwnedBy(u.id).filter(t => canAccess(t, me)).length }))
+      .map(u => ({ ...userJson(u), followers: followersOf(u.id), previews: testsOwnedBy(u.id).filter(t => isReady(t) && canAccess(t, me)).length }))
       .sort((a, b) => b.followers - a.followers || a.name.localeCompare(b.name)).slice(0, 20);
     return send(res, 200, list);
   }
   if (req.method === 'GET' && (m = /^\/api\/artists\/([\w-]+)$/.exec(p))) {
     const a = db.users[m[1]];
     if (!a || a.role !== 'artist') return send(res, 404, { error: 'Artist not found' });
-    const previews = testsOwnedBy(a.id).filter(t => canAccess(t, me)).map(previewJson).sort((x, y) => y.publishedAt - x.publishedAt);
+    const previews = testsOwnedBy(a.id).filter(t => isReady(t) && canAccess(t, me)).map(previewJson).sort((x, y) => y.publishedAt - x.publishedAt);
     return send(res, 200, { artist: userJson(a), followers: followersOf(a.id), following: !!me && follows(me.id, a.id), previews });
   }
   if ((req.method === 'POST' || req.method === 'DELETE') && (m = /^\/api\/artists\/([\w-]+)\/follow$/.exec(p))) {
@@ -463,7 +515,7 @@ async function handle(req, res) {
     if (!me) return send(res, 401, { error: 'Not logged in' });
     if (me.role !== 'listener') return send(res, 403, { error: 'The feed is for listeners' });
     const key = `u:${me.id}`, followed = new Set(db.follows[me.id] || []);
-    const items = Object.values(db.tests).filter(t => t.ownerId && followed.has(t.ownerId) && canAccess(t, me))
+    const items = Object.values(db.tests).filter(t => t.ownerId && followed.has(t.ownerId) && isReady(t) && canAccess(t, me))
       .map(t => ({ ...previewJson(t), heard: (t.listens || []).some(l => l.fanKey === key) }))
       .sort((a, b) => (a.expired - b.expired) || (b.publishedAt - a.publishedAt));
     return send(res, 200, items);
@@ -512,6 +564,7 @@ async function handle(req, res) {
     const t = db.tests[m[1]];
     if (!t) return send(res, 404, { error: 'Test not found' });
     const b = await readJson(req);
+    if (!isReady(t)) return send(res, 409, { error: 'This preview is not ready yet. The artist is still uploading it.', notReady: true, reason: 'not-ready' });
     if (!canAccess(t, me)) return send(res, 403, { error: 'This preview is for followers only. Log in and follow the artist to listen.', reason: me ? 'not-following' : 'login' });
     let fanKey;
     if (me) fanKey = `u:${me.id}`;
