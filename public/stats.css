@@ -41,3 +41,16 @@
 @media (max-width: 600px) { .stable { grid-template-columns: 92px repeat(var(--cols), minmax(88px, 1fr)); } }
 
 .xcount { color: var(--accent); font-weight: 800; font-size: 13px; }
+
+/* share panel: QR + fan link + CSV */
+.share-panel { display: grid; grid-template-columns: 132px 1fr; gap: 18px; align-items: center; }
+.share-qr { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.share-qr img { width: 132px; height: 132px; border-radius: 12px; background: #fff; cursor: zoom-in; display: block; }
+.share-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.share-actions .btn, .share-actions button { padding: 10px 16px; font-size: 14px; }
+.qr-overlay { position: fixed; inset: 0; z-index: 100; background: #fff; color: #000; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; cursor: zoom-out; text-align: center; padding: 20px; }
+.qr-overlay img { width: min(80vh, 90vw); height: min(80vh, 90vw); }
+.qr-overlay p { margin: 0; font-size: 22px; font-weight: 800; }
+.qr-overlay .muted { color: #666; font-size: 14px; font-weight: 500; }
+@media (max-width: 600px) { .share-panel { grid-template-columns: 1fr; } .share-qr img { width: 180px; height: 180px; } }
