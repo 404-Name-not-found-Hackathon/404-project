@@ -358,37 +358,114 @@ $('submit').onclick = async () => {
   }
   const W = innerWidth;
   for (let k = 0; k < 5; k++) setTimeout(() => burst(W * (0.15 + 0.7 * Math.random()), innerHeight * 0.75, ['🔥', '✨', '🎶', '❤️'], 6), k * 180);
-  showReveal();
+  showReveal(true);
 };
 
-// ---------- after voting: which version was which, how everyone voted, listener type ----------
-async function showReveal() {
+// ---------- after voting: the reveal ----------
+// Cards flip from "Version 2" to the artist's name for it, the fan's order sits next to the crowd's,
+// confetti if the fan's #1 is the crowd's #1, then the listener type pops in. Motion: transform/opacity only.
+const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let shareBlob = null, reveal = null;
+
+async function showReveal(fresh = false) {
   let r;
   try { r = await (await fetch(`/api/tests/${testId}/reveal?fan=${encodeURIComponent(fanId || '')}`)).json(); } catch { return; }
   if (!r || r.error) return;
-  const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const pos = v => { const i = order.indexOf(v); return i >= 0 ? `Version ${i + 1}` : ''; };
+  reveal = r;
+  const name = v => (r.versions[v] || {}).label || `Version ${v + 1}`;
+  const heardAs = v => { const i = order.indexOf(v); return i >= 0 ? `Version ${i + 1}` : `Version ${v + 1}`; };
+  if (r.fanNumber && $('rank').classList.contains('hidden')) {
+    $('rank').innerHTML = `You're fan <b>#${r.fanNumber}</b> to hear this track`; $('rank').classList.remove('hidden');
+  }
+
+  // 1. flip cards, in the order the fan heard them
+  const heard = order.length ? order : r.versions.map(v => v.idx);
+  $('flips').innerHTML = heard.map((v, i) => {
+    const x = r.versions[v];
+    const meta = `${Math.round(x.share * 100)}% picked it${x.avgRank != null ? ` · avg. place ${x.avgRank}` : ''}`;
+    return `<div class="flip ${v === r.myPick ? 'mine' : ''}" style="--i:${i}">
+      <div class="flip-inner">
+        <div class="face front"><span class="muted small">You heard</span><b>${esc(heardAs(v))}</b></div>
+        <div class="face back"><span class="muted small">${esc(heardAs(v))} was</span><b>${esc(x.label)}</b><span class="small">${meta}</span></div>
+      </div></div>`;
+  }).join('');
+
+  // 2. your order vs everyone, with lines between the same version
+  const mine = r.myRanking || [], crowd = r.crowdRanking || [];
+  $('ordersTitle').textContent = mine.length > 1 ? 'Your order vs everyone' : 'Your pick vs everyone';
+  $('orders').innerHTML = `
+    <div class="ocol"><p class="eyebrow">You</p>${mine.map((v, i) => `<div class="oitem" data-v="${v}"><span class="place">${i + 1}</span><span>${esc(name(v))}</span></div>`).join('')}</div>
+    <svg class="olines" aria-hidden="true"></svg>
+    <div class="ocol"><p class="eyebrow">Everyone</p>${crowd.map((v, i) => `<div class="oitem" data-v="${v}"><span class="place">${i + 1}</span><span>${esc(name(v))}</span></div>`).join('')}</div>`;
+  $('revealNote').textContent = `${r.total} ${r.total === 1 ? 'fan has' : 'fans have'} voted so far. The names are the artist's working titles.`
+    + (r.agree != null ? ` ${Math.round(r.agree * 100)}% picked the same #1 as you.` : '');
+
+  // 3. called it?
+  const called = mine.length && crowd.length && mine[0] === crowd[0];
+  $('callout').innerHTML = called ? '🎯 You called it' : '🦄 Unique taste';
+  $('callout').className = `callout ${called ? 'hit' : 'unique'}`;
+
+  // 4. listener type, last
   if (r.badge) {
     $('thanksEmoji').textContent = r.badge.emoji;
     $('badgeCard').innerHTML = `<p class="eyebrow">Your listener type</p><h2>${r.badge.emoji} ${esc(r.badge.name)}</h2><p class="muted">${esc(r.badge.text)}</p>
       ${r.traits && r.traits.length ? `<div class="traits">${r.traits.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}`;
   } else $('badgeCard').classList.add('hidden');
-  const max = Math.max(...r.versions.map(v => v.share), 0.0001);
-  $('revealBars').innerHTML = [...r.versions].sort((a, b) => b.share - a.share).map(v => `
-    <div class="rbar ${v.idx === r.myPick ? 'mine' : ''}">
-      <div class="rbar-top"><span><b>${esc(v.label)}</b> <span class="muted small">${pos(v.idx)}${v.idx === r.myPick ? ' · your pick' : ''}</span></span><b>${Math.round(v.share * 100)}%</b></div>
-      <div class="rbar-track"><div style="width:${Math.max(3, 100 * v.share / max)}%"></div></div>
-    </div>`).join('');
-  $('revealNote').textContent = `${r.total} ${r.total === 1 ? 'fan has' : 'fans have'} voted so far. The names are the artist's working titles.`
-    + (r.agree != null ? ` ${Math.round(r.agree * 100)}% of fans agree with you.` : '');
+
   $('reveal').classList.remove('hidden');
+  requestAnimationFrame(() => {
+    drawLines();
+    const step = reduced() ? 0 : 150, flipDone = reduced() ? 0 : 500 + step * (heard.length - 1);
+    [...$('flips').children].forEach((f, i) => setTimeout(() => f.classList.add('on'), (reduced() ? 0 : 250) + i * step));
+    setTimeout(() => {
+      $('orders').classList.add('on');
+      $('callout').classList.add('on');
+      if (called && fresh) { HMShare.confetti(); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); }
+    }, flipDone + (reduced() ? 0 : 250));
+    setTimeout(() => $('badgeCard').classList.add('on'), flipDone + (reduced() ? 0 : 650));
+  });
+  prepareShareCard();
+}
+
+function drawLines() {
+  const box = $('orders'), svg = box && box.querySelector('.olines');
+  if (!svg) return;
+  const b = box.getBoundingClientRect(), s = svg.getBoundingClientRect();
+  svg.setAttribute('viewBox', `0 0 ${s.width} ${b.height}`);
+  svg.style.height = `${b.height}px`;
+  const cols = box.querySelectorAll('.ocol'), left = cols[0].querySelectorAll('.oitem'), right = cols[1].querySelectorAll('.oitem');
+  let html = '';
+  left.forEach((el, i) => {
+    const twin = [...right].find(x => x.dataset.v === el.dataset.v); if (!twin) return;
+    const y1 = el.getBoundingClientRect().top + el.offsetHeight / 2 - b.top, y2 = twin.getBoundingClientRect().top + twin.offsetHeight / 2 - b.top;
+    const same = [...right].indexOf(twin) === i;
+    html += `<path d="M0 ${y1} C ${s.width / 2} ${y1}, ${s.width / 2} ${y2}, ${s.width} ${y2}" class="${same ? 'same' : ''}"/>`;
+  });
+  svg.innerHTML = html;
+}
+addEventListener('resize', () => { if (reveal) drawLines(); });
+
+// The story card is drawn as soon as the reveal is shown, so the share tap opens the share sheet at once.
+async function prepareShareCard() {
+  if (!test || !window.HMShare) return;
+  const r = reveal || {}, top = r.myPick != null && r.versions && r.versions[r.myPick];
+  try {
+    shareBlob = await HMShare.make({
+      kicker: 'I heard it before release', title: test.title, sub: `by ${test.artist}`,
+      note: r.fanNumber ? `fan #${r.fanNumber}` : '',
+      stats: [top && ['My #1', top.label], r.badge && ['Listener type', `${r.badge.emoji} ${r.badge.name}`]].filter(Boolean),
+      url: location.origin + location.pathname,
+    });
+  } catch { shareBlob = null; }
+  $('share').textContent = shareBlob ? 'Share my story card' : 'Share with a friend';
 }
 
 // ---------- share ----------
 $('share').onclick = async () => {
   const url = location.origin + location.pathname;
-  const text = test ? `${test.artist} has an unreleased track and needs fans to pick the final version. Takes 2 min:` : 'Help pick the final version of an unreleased track:';
-  if (navigator.share) { try { await navigator.share({ title: 'HypeMap', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(`${text} ${url}`); $('share').textContent = 'Link copied ✓'; }
-  catch { prompt('Copy this link:', url); }
+  const text = test ? `I heard ${test.title} by ${test.artist} before release. Help pick the final version:` : 'Help pick the final version of an unreleased track:';
+  const how = await HMShare.share(shareBlob, { title: 'HypeMap', text, url, filename: 'hypemap-story.png' });
+  if (how === 'downloaded') $('share').textContent = 'Story card saved ✓';
+  if (how === 'copied') $('share').textContent = 'Link copied ✓';
 };

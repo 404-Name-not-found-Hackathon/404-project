@@ -53,3 +53,11 @@ a.btn.cta { justify-content: center; }
 .stage-qr img { width: 180px; height: 180px; background: #fff; border-radius: 12px; padding: 8px; }
 .stage-qr .code { color: var(--text); font-size: 34px; }
 .help { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+
+/* show code feedback (#30): right = green + one bounce, wrong = short shake */
+.code-input { transition: border-color var(--t-fast, 150ms), color var(--t-fast, 150ms); }
+.code-input.ok { border-color: #3ddc97 !important; color: #3ddc97; animation: codeBounce var(--t-med, 300ms) var(--ease-pop, cubic-bezier(.2,1.6,.4,1)); }
+.code-input.bad { border-color: var(--love) !important; animation: codeShake 300ms ease-out; }
+@keyframes codeBounce { 0% { transform: scale(1); } 50% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes codeShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .code-input.ok, .code-input.bad { animation: none; } }

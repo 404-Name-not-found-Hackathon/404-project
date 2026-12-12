@@ -21,7 +21,7 @@
     <div class="panel">
       <label for="code" style="margin-top:0">Show code <span class="muted small">(on the screen at the venue)</span></label>
       <input id="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" autocomplete="one-time-code">
-      <p class="small muted" style="margin:10px 0 0">Only fans who were there can review. Takes about a minute.</p>
+      <p class="small muted" id="codeHint" style="margin:10px 0 0">Only fans who were there can review. Takes about a minute.</p>
     </div>
     <p class="social" id="social"></p>
   </div>
@@ -64,6 +64,7 @@
 </main>
 
 <div id="fx" aria-hidden="true"></div>
+<script src="/sharecard.js"></script>
 <script src="/concert.js"></script>
 </body>
 </html>
