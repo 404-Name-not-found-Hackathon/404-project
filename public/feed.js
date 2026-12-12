@@ -64,7 +64,13 @@
           <em>✓ You’re on the guest list. Say your name at the door.</em></div></div>`;
     }).join('') : `<div class="panel empty"><div class="big">🎟️</div><h2>No tickets yet</h2>
         <p class="muted">Review tracks seriously: artists give free tickets to their most loyal fans.</p></div>`)
-      + (next ? `<p class="muted small tk-next">⭐ ${pts.data.balance} points · ${next.missing ? `${next.missing} more for “${esc(next.reward.title)}”` : `enough for “${esc(next.reward.title)}”`}</p>` : '');
+      + (next ? `<p class="muted small tk-next">⭐ ${pts.data.balance} points · ${next.missing ? `${next.missing} more for “${esc(next.reward.title)}”` : `enough for “${esc(next.reward.title)}”`}</p>` : '')
+      + (next && !next.missing ? `<button type="button" class="tk-claim" id="tkClaim">🎟️ Claim “${esc(next.reward.title)}” for ${next.reward.cost} points</button>` : '');
+    if ($('tkClaim')) $('tkClaim').onclick = async () => {
+      $('tkClaim').disabled = true;
+      if (await HMPoints.claim(next.reward)) { toast('You’re on the guest list 🎟️'); HM.render(await HM.ready); loadTickets(); }
+      else if ($('tkClaim')) $('tkClaim').disabled = false;
+    };
     if (location.hash === '#tickets') $('tickets').scrollIntoView({ block: 'start' });
   }
   addEventListener('hashchange', () => { const el = location.hash && document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });

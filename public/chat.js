@@ -61,7 +61,7 @@
       .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>')
       .replace(/(^|[^_\w])_([^_\n]+)_(?!\w)/g, '$1<em>$2</em>')
       .replace(/\[([^\]]+)\]\(hm:(dash|fan|show|listen)\/([\w-]{1,40})\)/g, (_, t, k, id) => `<a href="${k === 'fan' || k === 'listen' ? `/t/${id}` : '#'}" data-hm="${k}/${id}">${t}</a>`)
-      .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/)[^\s)]*)\)/g, (_, t, u) => `<a href="${u}"${u.startsWith('/') ? '' : ' target="_blank" rel="noopener"'}>${t}</a>`);
+      .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/(?!\/))[^\s)]*)\)/g, (_, t, u) => `<a href="${u}"${u.startsWith('/') ? '' : ' target="_blank" rel="noopener"'}>${t}</a>`);
   }
   function md(src) {
     const lines = esc(src).replace(/\r/g, '').split('\n'), out = [];

@@ -469,6 +469,7 @@ $('submit').onclick = async () => {
   try { localStorage.setItem(doneKey, '1'); } catch {}
   const res = await r.json().catch(() => ({}));
   show('thanks');
+  HMPoints.show($('ptsBox'), res.points); // "+N points" and the way to a free ticket
   if (res.fanNumber) {
     $('rank').innerHTML = `You're fan <b>#${res.fanNumber}</b> to hear this track`;
     $('rank').classList.remove('hidden');
