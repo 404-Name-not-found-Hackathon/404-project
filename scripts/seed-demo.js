@@ -54,7 +54,7 @@ async function main() {
     const x = Math.random();
     const favorite = x < profile[0].vote ? 0 : x < profile[0].vote + profile[1].vote ? 1 : 2;
     await fetch(`${BASE}/api/tests/${t.id}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ events, reached, favorite }) });
+      body: JSON.stringify({ events, reached, favorite, fanId: `seed-fan-${t.id}-${f}` }) });
   }
   console.log(`Fan link:       ${BASE}/t/${t.id}`);
   console.log(`Dashboard link: ${BASE}/d/${t.id}?key=${t.adminKey}`);
