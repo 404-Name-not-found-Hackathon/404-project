@@ -9,6 +9,7 @@ const { producerNotes } = require('./lib/ai');
 const { analyze, fanReveal, CRITERIA } = require('./lib/analysis');
 const { analyzeConcert, SHOW_CRITERIA, SONG_TAGS } = require('./lib/concert');
 const A = require('./lib/accounts');
+const RW = require('./lib/rewards');
 const { qrSvg } = require('./lib/qr');
 
 const PORT = process.env.PORT || 3000;
@@ -25,6 +26,7 @@ let db = { tests: {}, sessions: {} };
 if (fs.existsSync(DB_FILE)) db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
 db.concerts = db.concerts || {}; db.concertReviews = db.concertReviews || {};
 db.users = db.users || {}; db.authSessions = db.authSessions || {}; db.follows = db.follows || {};
+db.points = db.points || {}; db.rewards = db.rewards || {}; db.vouchers = db.vouchers || {};
 
 // Secret for signed audio urls: AUDIO_SECRET env, or generated once and kept in data/
 const SECRET_FILE = path.join(DATA_DIR, 'audio-secret.txt');
@@ -182,6 +184,41 @@ function viewerState(t, me, fanKey) {
   return { canListen: true, reason: null };
 }
 const testsOwnedBy = id => Object.values(db.tests).filter(t => t.ownerId === id);
+// ---------- points (docs/rewards-spec.md) ----------
+const ledger = userId => (db.points[userId] = db.points[userId] || []);
+const balanceOf = userId => (db.points[userId] || []).reduce((a, e) => a + e.points, 0);
+const earnedToday = userId => (db.points[userId] || [])
+  .filter(e => (e.kind === 'track' || e.kind === 'concert') && RW.utcDay(e.at) === RW.utcDay()).reduce((a, e) => a + e.points, 0);
+// Gives points for a review that was just saved. Only logged-in listeners earn; the answer says why if it's 0.
+function award(me, kind, ref, result, note) {
+  if (!me) return { earned: 0, reason: 'Log in to earn points toward free tickets', balance: null };
+  if (me.role !== 'listener') return { earned: 0, reason: 'Only listeners earn points', balance: null };
+  if (result.earned > 0) ledger(me.id).push({ id: newId(), at: Date.now(), kind, ref, points: result.earned, note });
+  return { earned: result.earned, reason: result.reason, quality: result.quality, flags: result.flags, balance: balanceOf(me.id) };
+}
+const rewardLeft = r => Math.max(0, r.stock - r.claimed);
+const rewardOpen = r => r.active && rewardLeft(r) > 0 && !(r.expiresAt && r.expiresAt < Date.now());
+function rewardJson(r) {
+  const owner = db.users[r.ownerId], c = r.concertId && db.concerts[r.concertId];
+  return { id: r.id, title: r.title, description: r.description, cost: r.cost, left: rewardLeft(r), artistId: r.ownerId,
+    artistName: owner ? owner.name : '', concert: c ? { id: c.id, venue: c.venue, date: c.date } : null, expiresAt: r.expiresAt || null };
+}
+// the artist's view of their own reward: counts and every ticket (fan name, status, times)
+function myRewardJson(r) {
+  const c = r.concertId && db.concerts[r.concertId], vs = Object.values(db.vouchers).filter(v => v.rewardId === r.id);
+  return { id: r.id, title: r.title, description: r.description, cost: r.cost, stock: r.stock, active: r.active, expiresAt: r.expiresAt || null,
+    concert: c ? { id: c.id, venue: c.venue, date: c.date } : null, claimed: r.claimed, redeemed: vs.filter(v => v.status === 'redeemed').length,
+    left: rewardLeft(r), vouchers: vs.sort((a, b) => b.issuedAt - a.issuedAt).map(v => ({ code: v.code, userName: (db.users[v.userId] || {}).name || '',
+      status: v.status, issuedAt: v.issuedAt, redeemedAt: v.redeemedAt || null })) };
+}
+function voucherJson(v) {
+  const r = db.rewards[v.rewardId];
+  return { code: v.code, status: v.status, issuedAt: v.issuedAt, redeemedAt: v.redeemedAt || null, reward: r ? rewardJson(r) : null };
+}
+const originOf = req => `${isHttps(req) ? 'https' : 'http'}://${req.headers.host || 'localhost'}`;
+const voucherQr = (req, code) => `/qr.svg?data=${encodeURIComponent(`${originOf(req)}/check?code=${code}`)}`;
+const myConcerts = id => Object.values(db.concerts).filter(c => c.ownerId === id);
+
 const testForFile = file => Object.values(db.tests).find(t => t.versions.some(v => v.file === file));
 function parseMaxListens(x) {
   if (x === null || x === 'never' || x === '') return { ok: true, value: null };
@@ -362,12 +399,17 @@ async function handle(req, res) {
       .map(n => ({ v: n.v, t: Math.round(n.t * 10) / 10, text: String(n.text || '').trim().slice(0, 140),
         tag: typeof n.tag === 'string' && /^[a-z-]{2,20}$/.test(n.tag) ? n.tag : null }))
       .filter(n => n.text || n.tag);
-    db.sessions[test.id].push({ id: newId(), at: Date.now(), fanId, userId: me ? me.id : null, events, reached, favorite, ranking, ratings, notes,
-      fan: String(b.fan || '').slice(0, 60) });
+    const session = { id: newId(), at: Date.now(), fanId, userId: me ? me.id : null, events, reached, favorite, ranking, ratings, notes,
+      fan: String(b.fan || '').slice(0, 60) };
+    // points scaled by the quality of the answer (never by the opinion); quality is kept for the statistics
+    const result = RW.trackPoints(test, session, { isOwn: !!me && me.id === test.ownerId, earnedToday: me ? earnedToday(me.id) : 0 });
+    session.quality = { score: result.quality, flags: result.flags };
+    db.sessions[test.id].push(session);
+    const points = award(me, 'track', test.id, result, `Track test: ${test.title}`);
     save();
     broadcast(test.id);
     res.setHeader('Set-Cookie', fanCookie(fanId));
-    return send(res, 201, { ok: true, fanNumber: db.sessions[test.id].length });
+    return send(res, 201, { ok: true, fanNumber: db.sessions[test.id].length, points });
   }
 
   // CSV export of every tap (plus how far each fan got and their vote), for the artist
@@ -422,7 +464,7 @@ async function handle(req, res) {
       .map(x => String(x).trim().slice(0, 100)).filter(Boolean).slice(0, 40);
     if (!artist || !venue || setlist.length < 1) return send(res, 400, { error: 'artist, venue and at least one song are required' });
     const c = { id: newId(), adminKey: newId(12), artist, venue, date: String(b.date || '').slice(0, 40),
-      code: String(1000 + crypto.randomInt(9000)), setlist, createdAt: Date.now() };
+      code: String(1000 + crypto.randomInt(9000)), setlist, createdAt: Date.now(), ownerId: me && me.role === 'artist' ? me.id : null };
     db.concerts[c.id] = c; db.concertReviews[c.id] = []; save();
     return send(res, 201, { id: c.id, adminKey: c.adminKey, code: c.code });
   }
@@ -448,7 +490,7 @@ async function handle(req, res) {
     const fanId = validFanId(b.fanId) ? b.fanId : validFanId(cookieFan) ? cookieFan : null;
     if (!fanId) return send(res, 400, { error: 'Missing fan id. Reload the page and try again.' });
     const ids = [fanId, cookieFan].filter(validFanId), list = db.concertReviews[c.id];
-    if (list.some(r => ids.includes(r.fanId))) return send(res, 409, { error: 'You already reviewed this show. Thank you!', duplicate: true });
+    if (list.some(r => ids.includes(r.fanId) || (me && r.userId === me.id))) return send(res, 409, { error: 'You already reviewed this show. Thank you!', duplicate: true });
     const songs = {};
     for (const [k, s] of Object.entries(b.songs || {})) {
       const i = +k; if (!(Number.isInteger(i) && i >= 0 && i < c.setlist.length) || !s) continue;
@@ -458,10 +500,14 @@ async function handle(req, res) {
     const criteria = {};
     for (const k of SHOW_CRITERIA) { const x = (b.criteria || {})[k.key]; if (Number.isInteger(x) && x >= 1 && x <= 5) criteria[k.key] = x; }
     if (!Object.keys(songs).length && !Object.keys(criteria).length) return send(res, 400, { error: 'Rate at least one song or the show' });
-    list.push({ id: newId(), at: Date.now(), fanId, songs, criteria, comment: String(b.comment || '').trim().slice(0, 280) });
+    const review = { id: newId(), at: Date.now(), fanId, userId: me ? me.id : null, songs, criteria, comment: String(b.comment || '').trim().slice(0, 280) };
+    const result = RW.concertPoints(c, review, { isOwn: !!me && me.id === c.ownerId, earnedToday: me ? earnedToday(me.id) : 0 });
+    review.quality = { score: result.quality, flags: result.flags };
+    list.push(review);
+    const points = award(me, 'concert', c.id, result, `Concert review: ${c.artist} @ ${c.venue}`);
     save(); broadcast('concert:' + c.id);
     res.setHeader('Set-Cookie', fanCookie(fanId));
-    return send(res, 201, { ok: true, fanNumber: list.length });
+    return send(res, 201, { ok: true, fanNumber: list.length, points });
   }
   // Check the show code as soon as the fan types 4 digits (for instant feedback); wrong guesses are limited
   if (req.method === 'POST' && (m = /^\/api\/concerts\/([\w-]+)\/check-code$/.exec(p))) {
@@ -477,9 +523,10 @@ async function handle(req, res) {
 
   if (req.method === 'GET' && (m = /^\/api\/concerts\/([\w-]+)\/results$/.exec(p))) {
     const c = db.concerts[m[1]];
-    if (!c || url.searchParams.get('key') !== c.adminKey) return send(res, 404, { error: 'Not found or wrong key' });
+    if (!c || !((me && c.ownerId && me.id === c.ownerId) || url.searchParams.get('key') === c.adminKey)) return send(res, 404, { error: 'Not found or wrong key' });
+    const reviews = db.concertReviews[c.id] || [];
     return send(res, 200, { concert: { id: c.id, artist: c.artist, venue: c.venue, date: c.date, setlist: c.setlist, code: c.code },
-      ...analyzeConcert(c, db.concertReviews[c.id] || []) });
+      ...analyzeConcert(c, reviews), reviewsFromAccounts: reviews.filter(r => r.userId).length });
   }
 
   // ---------- accounts ----------
@@ -636,6 +683,118 @@ async function handle(req, res) {
     try { svg = qrSvg(data); } catch (e) { return send(res, 400, { error: e.message }); }
     res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' });
     return res.end(svg);
+  }
+
+  // ---------- rewards: points, ticket offers, vouchers (docs/rewards-spec.md) ----------
+  if (req.method === 'GET' && p === '/api/me/points') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    const balance = balanceOf(me.id), mine = new Set(Object.values(db.vouchers).filter(v => v.userId === me.id && v.status !== 'cancelled').map(v => v.rewardId));
+    const next = Object.values(db.rewards).filter(r => rewardOpen(r) && !mine.has(r.id)).sort((a, b) => a.cost - b.cost)[0];
+    return send(res, 200, { balance, today: earnedToday(me.id), dailyCap: RW.DAILY_CAP,
+      history: [...(db.points[me.id] || [])].reverse().slice(0, 50),
+      next: next ? { reward: rewardJson(next), missing: Math.max(0, next.cost - balance) } : null });
+  }
+  if (req.method === 'GET' && p === '/api/rewards') {
+    const artist = url.searchParams.get('artist');
+    const list = Object.values(db.rewards).filter(r => rewardOpen(r) && (!artist || r.ownerId === artist))
+      .sort((a, b) => a.cost - b.cost).map(rewardJson);
+    return send(res, 200, list);
+  }
+  if (req.method === 'GET' && p === '/api/me/concerts') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (me.role !== 'artist') return send(res, 403, { error: 'Only artists have shows' });
+    return send(res, 200, myConcerts(me.id).sort((a, b) => b.createdAt - a.createdAt).map(c => ({ id: c.id, artist: c.artist, venue: c.venue,
+      date: c.date, reviews: (db.concertReviews[c.id] || []).length, dashboardUrl: `/cd/${c.id}?key=${c.adminKey}` })));
+  }
+  if (req.method === 'POST' && p === '/api/rewards') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (me.role !== 'artist') return send(res, 403, { error: 'Only artists can offer rewards' });
+    const b = await readJson(req);
+    const title = String(b.title || '').trim().slice(0, 100);
+    const cost = b.cost == null ? 100 : Number(b.cost), stock = Number(b.stock);
+    if (!title) return send(res, 400, { error: 'Give the reward a title' });
+    if (!(Number.isInteger(cost) && cost >= 20 && cost <= 1000)) return send(res, 400, { error: 'cost must be a whole number from 20 to 1000' });
+    if (!(Number.isInteger(stock) && stock >= 1 && stock <= 500)) return send(res, 400, { error: 'stock must be a whole number from 1 to 500' });
+    let concertId = null;
+    if (b.concertId) {
+      const c = db.concerts[b.concertId];
+      if (!c || c.ownerId !== me.id) return send(res, 404, { error: 'Show not found among your shows' });
+      concertId = c.id;
+    }
+    const exp = b.expiresAt ? new Date(b.expiresAt).getTime() : null;
+    if (b.expiresAt && !(exp > Date.now())) return send(res, 400, { error: 'expiresAt must be a date in the future' });
+    const r = { id: newId(), ownerId: me.id, concertId, title, description: String(b.description || '').trim().slice(0, 280),
+      cost, stock, claimed: 0, expiresAt: exp, createdAt: Date.now(), active: true };
+    db.rewards[r.id] = r; save();
+    return send(res, 201, myRewardJson(r));
+  }
+  if (req.method === 'PATCH' && (m = /^\/api\/rewards\/([\w-]+)$/.exec(p))) {
+    const r = db.rewards[m[1]];
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (!r || r.ownerId !== me.id) return send(res, 404, { error: 'Reward not found' });
+    const b = await readJson(req);
+    if (b.stock != null) { const n = Number(b.stock); if (!(Number.isInteger(n) && n >= r.claimed && n <= 500)) return send(res, 400, { error: `stock must be from ${r.claimed} (already claimed) to 500` }); r.stock = n; }
+    if (b.cost != null) { const n = Number(b.cost); if (!(Number.isInteger(n) && n >= 20 && n <= 1000)) return send(res, 400, { error: 'cost must be a whole number from 20 to 1000' }); r.cost = n; }
+    if (b.active != null) r.active = !!b.active;
+    save();
+    return send(res, 200, myRewardJson(r));
+  }
+  if (req.method === 'GET' && p === '/api/me/rewards') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (me.role !== 'artist') return send(res, 403, { error: 'Only artists offer rewards' });
+    return send(res, 200, Object.values(db.rewards).filter(r => r.ownerId === me.id).sort((a, b) => b.createdAt - a.createdAt).map(myRewardJson));
+  }
+  if (req.method === 'POST' && (m = /^\/api\/rewards\/([\w-]+)\/claim$/.exec(p))) {
+    if (!me) return send(res, 401, { error: 'Log in to claim rewards' });
+    if (me.role !== 'listener') return send(res, 403, { error: 'Only listeners can claim rewards' });
+    const r = db.rewards[m[1]];
+    if (!r) return send(res, 404, { error: 'Reward not found' });
+    // all checks and writes below happen in one tick (no await), so two fans can't get the last ticket
+    if (!rewardOpen(r)) return send(res, 410, { error: rewardLeft(r) === 0 ? 'All tickets are gone' : 'This reward has ended' });
+    if (Object.values(db.vouchers).some(v => v.rewardId === r.id && v.userId === me.id && v.status !== 'cancelled'))
+      return send(res, 409, { error: 'You already have a ticket for this' });
+    const balance = balanceOf(me.id);
+    if (balance < r.cost) return send(res, 402, { error: `You need ${r.cost - balance} more points`, missing: r.cost - balance, balance });
+    const code = RW.voucherCode(c => !!db.vouchers[c]);
+    const v = { code, rewardId: r.id, userId: me.id, status: 'issued', issuedAt: Date.now(), redeemedAt: null };
+    db.vouchers[code] = v; r.claimed++;
+    ledger(me.id).push({ id: newId(), at: Date.now(), kind: 'claim', ref: code, points: -r.cost, note: `Claimed: ${r.title}` });
+    save();
+    return send(res, 201, { voucher: voucherJson(v), qr: voucherQr(req, code), balance: balanceOf(me.id) });
+  }
+  if (req.method === 'GET' && p === '/api/me/vouchers') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    return send(res, 200, Object.values(db.vouchers).filter(v => v.userId === me.id).sort((a, b) => b.issuedAt - a.issuedAt)
+      .map(v => ({ ...voucherJson(v), qr: voucherQr(req, v.code) })));
+  }
+  if (req.method === 'POST' && (m = /^\/api\/vouchers\/([\w-]+)\/(redeem|cancel)$/.exec(p))) {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    const v = db.vouchers[String(m[1]).toUpperCase()], r = v && db.rewards[v.rewardId];
+    if (m[2] === 'redeem') {
+      // only the artist who offered the reward can scan its tickets at the door
+      if (!v || !r || r.ownerId !== me.id) return send(res, 404, { error: 'Not a ticket for your shows' });
+      const fan = db.users[v.userId], listenerName = fan ? fan.name : '';
+      if (v.status === 'redeemed') return send(res, 409, { error: 'Already used', redeemedAt: v.redeemedAt, voucher: voucherJson(v), listenerName });
+      if (v.status === 'cancelled') return send(res, 409, { error: 'This ticket was given back', voucher: voucherJson(v), listenerName });
+      v.status = 'redeemed'; v.redeemedAt = Date.now(); save();
+      return send(res, 200, { ok: true, voucher: voucherJson(v), listenerName, reward: myRewardJson(r) });
+    }
+    if (!v || v.userId !== me.id) return send(res, 404, { error: 'Ticket not found' });
+    if (v.status !== 'issued') return send(res, 409, { error: v.status === 'redeemed' ? 'This ticket was already used' : 'Already given back' });
+    v.status = 'cancelled'; if (r) r.claimed = Math.max(0, r.claimed - 1);
+    ledger(me.id).push({ id: newId(), at: Date.now(), kind: 'refund', ref: v.code, points: r ? r.cost : 0, note: `Gave back: ${r ? r.title : v.code}` });
+    save();
+    return send(res, 200, { ok: true, voucher: voucherJson(v), balance: balanceOf(me.id) });
+  }
+  // Local development only: the seed gives the demo fan points from earlier days (blocked in production and from outside)
+  if (req.method === 'POST' && p === '/api/dev/points') {
+    if (process.env.NODE_ENV === 'production' || !isLoopback(clientIp(req))) return send(res, 404, { error: 'Not found' });
+    const b = await readJson(req);
+    const u = Object.values(db.users).find(x => x.email === String(b.email || '').toLowerCase());
+    if (!u || !Number.isInteger(b.points)) return send(res, 400, { error: 'email and points' });
+    ledger(u.id).push({ id: newId(), at: Date.now() - 86400000 * (b.daysAgo || 1), kind: 'track', ref: 'seed', points: b.points, note: b.note || 'Earlier reviews' });
+    save();
+    return send(res, 200, { balance: balanceOf(u.id) });
   }
 
   if (req.method === 'GET' && p === '/api/health') return send(res, 200, { ok: true, tests: Object.keys(db.tests).length });
