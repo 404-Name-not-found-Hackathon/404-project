@@ -79,10 +79,13 @@
     $('tickets').classList.remove('hidden');
     $('tkList').innerHTML = (list.length ? list.map(x => {
       const r = x.reward || {}, show = r.concert ? [r.concert.venue, r.concert.date].filter(Boolean).join(' · ') : 'Any show';
-      return `<div class="ticket"><div class="tk-stub" aria-hidden="true">🎟️</div>
+      const used = x.status === 'redeemed';
+      return `<div class="ticket${used ? ' used' : ''}">
+        <button type="button" class="tk-qr" data-qr="${esc(x.qr || '')}" data-code="${esc(x.code)}" data-title="${esc(r.title || 'Free ticket')}" data-show="${esc(`${r.artistName || ''} · ${show}`)}" ${!x.qr || used ? 'disabled' : ''} aria-label="Show the QR code full screen">
+          ${x.qr ? `<img src="${esc(x.qr)}" alt="" width="84" height="84">` : '🎟️'}</button>
         <div class="tk-main"><b>${esc(r.title || 'Free ticket')}</b><span>${esc(r.artistName || '')} · ${esc(show)}</span>
           <small>${x.gifted ? `🎁 A gift from ${esc(r.artistName || 'the artist')} for being a loyal fan` : '⭐ Claimed with your points'}</small>
-          <em>✓ You’re on the guest list. Say your name at the door.</em></div></div>`;
+          <em>${used ? '✓ Used at the door' : 'Tap the QR and show it at the door'}</em><code>${esc(x.code)}</code></div></div>`;
     }).join('') : `<div class="panel empty"><div class="big">🎟️</div><h2>No tickets yet</h2>
         <p class="muted">Review tracks seriously: artists give free tickets to their most loyal fans.</p></div>`)
       + (next ? `<p class="muted small tk-next">⭐ ${pts.data.balance} points · ${next.missing ? `${next.missing} more for “${esc(next.reward.title)}”` : `enough for “${esc(next.reward.title)}”`}</p>` : '')
@@ -94,6 +97,18 @@
     };
     if (location.hash === '#tickets') $('tickets').scrollIntoView({ block: 'start' });
   }
+  // the ticket full screen, bright, for the scanner at the door
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.tk-qr'); if (!b || b.disabled) return;
+    const o = document.createElement('div'); o.className = 'tk-full'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Your ticket');
+    o.innerHTML = `<div class="tk-sheet"><b>${esc(b.dataset.title)}</b><span>${esc(b.dataset.show)}</span>
+      <img src="${esc(b.dataset.qr)}" alt="QR code of your ticket"><code>${esc(b.dataset.code)}</code>
+      <p>Show this at the door. Turn your screen brightness up.</p><button type="button">Close</button></div>`;
+    const close = () => { o.remove(); b.focus(); };
+    o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('button')) close(); });
+    o.addEventListener('keydown', ev => { if (ev.key === 'Escape') close(); });
+    document.body.appendChild(o); o.querySelector('button').focus();
+  });
   addEventListener('hashchange', () => { const el = location.hash && document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
   let t = null, lastQ = null;

@@ -551,11 +551,17 @@ test('rewards: create, list, claim (402/410/409), last ticket, cancel refunds, n
   assert.deepStrictEqual(statuses, [201, 410], 'only one fan gets the last ticket');
   const winner = ra.status === 201 ? a : b, win = await (ra.status === 201 ? ra : rb).json();
   assert.match(win.voucher.code, /^[A-HJ-NP-Z2-9]{8}$/); assert.strictEqual(win.balance, 0);
-  assert.strictEqual(win.qr, undefined, 'no QR: no scanning at the door');
+  assert.match(decodeURIComponent(win.qr), /\/check\?code=/, 'the QR opens the door check');
   assert.strictEqual((await as(winner.cookie, `/api/rewards/${rw.id}/claim`, 'POST', {})).status, 410);
   const vs = await (await as(winner.cookie, '/api/me/vouchers')).json();
   assert.strictEqual(vs[0].status, 'issued');
-  assert.strictEqual((await as(art.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {})).status, 404, 'the door scanner is gone');
+  // door: only the artist who gave it, once
+  assert.strictEqual((await as(other.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {})).status, 404);
+  const door = await as(art.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {});
+  assert.strictEqual(door.status, 200); assert.strictEqual((await door.json()).listenerName, winner.user.name);
+  const again = await as(art.cookie, `/api/vouchers/${win.voucher.code.toLowerCase()}/redeem`, 'POST', {});
+  assert.strictEqual(again.status, 409); assert.ok((await again.json()).redeemedAt);
+  assert.strictEqual((await as(art.cookie, `/api/vouchers/${win.voucher.code}/revoke`, 'POST', {})).status, 409, 'a used ticket cannot be taken back');
   // cancel: a second reward, claimed then given back
   const rw2 = await (await as(art.cookie, '/api/rewards', 'POST', { title: 'Poster', cost: 20, stock: 5 })).json();
   const loser = winner === a ? b : a;

@@ -58,7 +58,7 @@
         <p class="muted offer-show">${esc(show)}${o.expiresAt ? ` · until ${esc(new Date(o.expiresAt).toLocaleDateString())}` : ''}</p>
         <div class="meter" aria-label="Tickets given">
           <div class="meter-bar"><div style="width:${pct}%"></div></div>
-          <div class="meter-text"><span><b>${o.claimed}</b> of ${o.stock} given · <b>${o.left}</b> left</span><span>${gifted} by you · ${guests.length - gifted} with points</span></div>
+          <div class="meter-text"><span><b>${o.claimed}</b> of ${o.stock} given · <b>${o.left}</b> left</span><span>${gifted} by you · ${guests.length - gifted} with points · <b>${o.redeemed || 0}</b> checked in</span></div>
         </div>
         <div class="pv-actions">
           <button type="button" class="ghost" data-act="list" aria-expanded="false">📋 Guest list (${guests.length})</button>
@@ -72,7 +72,8 @@
         <div class="vlist hidden">${guests.length ? guests.map(v => `
           <div class="guest">${av(v)}<div class="g-main"><b>${esc(v.userName || 'Fan')}</b>
             <small>${v.gifted ? '🎁 given by you' : '⭐ claimed with points'} · ${esc(when(v.issuedAt))}</small></div>
-            <button type="button" class="ghost small-btn" data-act="revoke" data-code="${esc(v.code)}" data-name="${esc(v.userName || 'this fan')}">Take back</button></div>`).join('')
+            ${v.status === 'redeemed' ? `<span class="g-in">✓ In · ${esc(when(v.redeemedAt))}</span>`
+              : `<button type="button" class="ghost small-btn" data-act="revoke" data-code="${esc(v.code)}" data-name="${esc(v.userName || 'this fan')}">Take back</button>`}</div>`).join('')
           : '<p class="muted small">Nobody has a ticket yet. Give one to a top fan below.</p>'}
           ${guests.length ? `<button type="button" class="ghost small-btn g-copy" data-act="copy">Copy names for the door</button>` : ''}</div>
       </article>`;

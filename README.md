@@ -75,6 +75,9 @@ npm test             # unit tests (aggregation + AI notes)
 | `public/rewards-api.js`, `studio-rewards.js` | Tickets, artist side: ticket batches, guest lists and the Top fans list with "Give ticket" (spec: `docs/rewards-spec.md`) |
 | `public/nav.js`, `nav.css` | Top nav on the main pages: role-based links, fan points, profile menu |
 | `public/cosmos.js`, `cosmos.css` | The Hype Field: the animated WebGL backdrop (landing at full strength with the attention line, calmer on the other pages). Tap empty space for a 🔥 bloom. Low-res, ~40 fps cap, paused when hidden, still with reduced motion, CSS fallback without WebGL |
+| `public/verdict.js`, `verdict.css` | The verdict at the top of the artist dashboard: what to release and how sure we are, a step-by-step plan, six diagnostics (preference with 95% ranges, retention, peak moment, weak spot, comments, data quality) |
+| `public/dash-live.js`, `dash-live.css` | Dashboard: authentic-feedback badge (untrusted reviews are left out of every number; `?all=1` shows them), "Released it?" (fans who called it get +25), live 🔥/💤 taps on the projector |
+| `public/check.*` | Door check: the artist scans the QR on a fan's ticket (or types the code); one big ✓ or ✗ |
 | `scripts/seed-demo.js` | Synthetic tracks + simulated fans for development and demo backup |
 | `data/` | `db.json` + uploaded audio (git-ignored) |
 
@@ -101,7 +104,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `GET` | `/api/tests/:id/listeners` | owner or `?key=`: followers who listened (by name), other listeners as counts |
 | `GET` | `/qr.svg?data=` | QR code as SVG, generated on our server (`lib/qr.js`, no outside service) |
 | | limits | 10 tests, 40 uploads and 5 sign-ups per hour per IP/account (`429`), 100 MB audio per test (`413`); env `LIMIT_*_PER_HOUR`, `MAX_TEST_MB`. Ready / viewer state / `/api/me` details in the spec |
-| | `/api/me/points`, `/api/rewards`, `/api/me/rewards`, `/api/rewards/:id/claim`, `/api/me/vouchers`, `/api/me/fans`, `/api/rewards/:id/give`, `/api/vouchers/:code/revoke` and `/cancel`, `/api/me/concerts` | points for serious reviews (scaled by a quality score), free-ticket batches, tickets given by hand to top fans, guest lists: see [docs/rewards-spec.md](docs/rewards-spec.md). Demo: `fan@demo.hm` has 85 points, the ticket costs 100 |
+| | `/api/me/points`, `/api/rewards`, `/api/me/rewards`, `/api/rewards/:id/claim`, `/api/me/vouchers`, `/api/me/fans`, `/api/rewards/:id/give`, `/api/vouchers/:code/redeem`, `/revoke` and `/cancel`, `/api/tests/:id/tap` (live), `/api/tests/:id/release`, `/api/me/news`, `/api/me/concerts` | points for serious reviews (scaled by a quality score), free-ticket batches, tickets given by hand to top fans, guest lists: see [docs/rewards-spec.md](docs/rewards-spec.md). Demo: `fan@demo.hm` has 85 points, the ticket costs 100 |
 | `POST` | `/api/assistant/plans` · `GET /api/assistant/plans/:id` · `POST …/apply` · `POST …/discard` | **AI setup assistant** (artists): a prompt becomes a proposed plan (new preview, preview changes, show, ticket offer, bio) that the artist reviews on `/assistant` and applies. Uses DeepSeek when `DEEPSEEK_API_KEY` is set (model `DEEPSEEK_MODEL`, default `deepseek-flash`), otherwise a rule-based plan. Every action is validated on the server; 20 plans/hour per account |
 | `POST /api/assistant/chat` | HypeMap AI pop-up for everyone (artist / fan / guest mode): `{messages, page}` → streamed NDJSON `delta` / `plan` / `next` / `done`. Artists' setup requests come back as draft plans (Apply on the card). The model sees only the user's own data. `LIMIT_AI_CHAT_PER_HOUR` (60). |
 | `GET` | `/api/health` | `{ok:true}` for the host's health check |

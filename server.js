@@ -266,12 +266,16 @@ function myRewardJson(r) {
   return { id: r.id, title: r.title, description: r.description, cost: r.cost, stock: r.stock, active: r.active, expiresAt: r.expiresAt || null,
     concert: c ? { id: c.id, venue: c.venue, date: c.date } : null, claimed: r.claimed,
     left: rewardLeft(r), vouchers: vs.sort((a, b) => b.issuedAt - a.issuedAt).map(v => { const u = db.users[v.userId] || {};
-      return { code: v.code, userId: v.userId, userName: u.name || '', avatarUrl: u.avatarUrl || null, gifted: !!v.gifted, status: v.status, issuedAt: v.issuedAt }; }) };
+      return { code: v.code, userId: v.userId, userName: u.name || '', avatarUrl: u.avatarUrl || null, gifted: !!v.gifted, status: v.status, issuedAt: v.issuedAt, redeemedAt: v.redeemedAt || null }; }),
+    redeemed: vs.filter(v => v.status === 'redeemed').length };
 }
 function voucherJson(v) {
   const r = db.rewards[v.rewardId];
-  return { code: v.code, status: v.status, gifted: !!v.gifted, issuedAt: v.issuedAt, reward: r ? rewardJson(r) : null };
+  return { code: v.code, status: v.status, gifted: !!v.gifted, issuedAt: v.issuedAt, redeemedAt: v.redeemedAt || null, reward: r ? rewardJson(r) : null };
 }
+// A ticket's QR opens <origin>/check?code=CODE: the artist's phone camera lands straight on the door check
+const originOf = req => `${isHttps(req) ? 'https' : 'http'}://${req.headers.host || 'localhost'}`;
+const voucherQr = (req, code) => `/qr.svg?data=${encodeURIComponent(`${originOf(req)}/check?code=${code}`)}`;
 // The artist's most loyal fans (accounts only): who reviewed their tracks and shows, how seriously, whether they follow.
 // Used by the studio to hand out tickets by hand.
 function loyalFans(artistId) {
@@ -728,7 +732,8 @@ async function handle(req, res) {
   // Statistics for the artist: rater-corrected ratings with CIs, significance tests, notes + sentiment
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/stats$/.exec(p))) {
     const test = db.tests[m[1]]; requireAdmin(test, url, me);
-    return send(res, 200, analyze(test, db.sessions[test.id] || []));
+    const all = db.sessions[test.id] || [];
+    return send(res, 200, analyze(test, url.searchParams.get('all') === '1' ? all : trusted(all)));
   }
 
   // Delete a test (artist only): removes its sessions and audio files
@@ -1106,12 +1111,12 @@ async function handle(req, res) {
     db.vouchers[code] = v; r.claimed++;
     ledger(me.id).push({ id: newId(), at: Date.now(), kind: 'claim', ref: code, points: -r.cost, note: `Claimed: ${r.title}` });
     save();
-    return send(res, 201, { voucher: voucherJson(v), balance: balanceOf(me.id) });
+    return send(res, 201, { voucher: voucherJson(v), qr: voucherQr(req, code), balance: balanceOf(me.id) });
   }
   if (req.method === 'GET' && p === '/api/me/vouchers') {
     if (!me) return send(res, 401, { error: 'Not logged in' });
     return send(res, 200, Object.values(db.vouchers).filter(v => v.userId === me.id).sort((a, b) => b.issuedAt - a.issuedAt)
-      .map(voucherJson));
+      .map(v => ({ ...voucherJson(v), qr: voucherQr(req, v.code) })));
   }
   // The artist's loyal fans, to hand out tickets by hand
   if (req.method === 'GET' && p === '/api/me/fans') {
@@ -1132,22 +1137,32 @@ async function handle(req, res) {
     const code = RW.voucherCode(c => !!db.vouchers[c]);
     const v = { code, rewardId: r.id, userId: fanUser.id, status: 'issued', gifted: true, issuedAt: Date.now() };
     db.vouchers[code] = v; r.claimed++; save();
-    return send(res, 201, { voucher: voucherJson(v), userName: fanUser.name, reward: myRewardJson(r) });
+    return send(res, 201, { voucher: { ...voucherJson(v), qr: voucherQr(req, code) }, userName: fanUser.name, reward: myRewardJson(r) });
   }
-  // revoke: the artist takes a ticket back (points refunded if the fan paid); cancel: the fan gives it back
-  if (req.method === 'POST' && (m = /^\/api\/vouchers\/([\w-]+)\/(revoke|cancel)$/.exec(p))) {
+  // redeem: the artist checks the ticket in at the door (once); revoke: the artist takes it back (points refunded
+  // if the fan paid); cancel: the fan gives it back
+  if (req.method === 'POST' && (m = /^\/api\/vouchers\/([\w-]+)\/(redeem|revoke|cancel)$/.exec(p))) {
     if (!me) return send(res, 401, { error: 'Not logged in' });
     const v = db.vouchers[String(m[1]).toUpperCase()], r = v && db.rewards[v.rewardId];
+    if (m[2] === 'redeem') {
+      // only the artist who offered the tickets can check them in
+      if (!v || !r || r.ownerId !== me.id) return send(res, 404, { error: 'Not a ticket for your shows' });
+      const fan = db.users[v.userId], listenerName = fan ? fan.name : '', avatarUrl = fan ? fan.avatarUrl || null : null;
+      if (v.status === 'redeemed') return send(res, 409, { error: 'Already used', redeemedAt: v.redeemedAt, voucher: voucherJson(v), listenerName, avatarUrl });
+      if (v.status === 'cancelled') return send(res, 409, { error: 'This ticket was given back or taken back', voucher: voucherJson(v), listenerName, avatarUrl });
+      v.status = 'redeemed'; v.redeemedAt = Date.now(); save();
+      return send(res, 200, { ok: true, voucher: voucherJson(v), listenerName, avatarUrl, gifted: !!v.gifted, reward: myRewardJson(r) });
+    }
     if (m[2] === 'revoke') {
       if (!v || !r || r.ownerId !== me.id) return send(res, 404, { error: 'Not one of your tickets' });
-      if (v.status === 'cancelled') return send(res, 409, { error: 'Already taken back' });
+      if (v.status !== 'issued') return send(res, 409, { error: v.status === 'redeemed' ? 'Already used at the door' : 'Already taken back' });
       v.status = 'cancelled'; r.claimed = Math.max(0, r.claimed - 1);
       if (!v.gifted) ledger(v.userId).push({ id: newId(), at: Date.now(), kind: 'refund', ref: v.code, points: r.cost, note: `Ticket taken back: ${r.title}` });
       save();
       return send(res, 200, { ok: true, reward: myRewardJson(r) });
     }
     if (!v || v.userId !== me.id) return send(res, 404, { error: 'Ticket not found' });
-    if (v.status !== 'issued') return send(res, 409, { error: 'Already given back' });
+    if (v.status !== 'issued') return send(res, 409, { error: v.status === 'redeemed' ? 'This ticket was already used' : 'Already given back' });
     v.status = 'cancelled'; if (r) r.claimed = Math.max(0, r.claimed - 1);
     if (!v.gifted) ledger(me.id).push({ id: newId(), at: Date.now(), kind: 'refund', ref: v.code, points: r ? r.cost : 0, note: `Gave back: ${r ? r.title : v.code}` });
     save();
@@ -1294,6 +1309,7 @@ async function handle(req, res) {
     if (/^\/t\/[\w-]+$/.test(p)) rel = '/listen.html';
     if (/^\/d\/[\w-]+$/.test(p)) rel = '/dashboard.html';
     if (p === '/live') rel = '/live.html';
+    if (p === '/check') rel = '/check.html';
     if (p === '/studio') rel = '/studio.html';
     if (p === '/assistant') rel = '/assistant.html';
     if (/^\/c\/[\w-]+$/.test(p)) rel = '/concert.html';

@@ -15,5 +15,9 @@
     fans: () => http('GET', '/api/me/fans'),
     give: (rid, userId) => http('POST', `/api/rewards/${id(rid)}/give`, { userId }),
     revoke: code => http('POST', `/api/vouchers/${id(code)}/revoke`),
+    redeem: (_me, code) => http('POST', `/api/vouchers/${id(code)}/redeem`),
+    // a scanned QR (".../check?code=ABCD2345") or a typed code → the code
+    parse(raw) { const s = String(raw || '').trim(); const m = /[?&]code=([A-Za-z0-9-]+)/.exec(s); return (m ? m[1] : s).replace(/[^A-Za-z0-9]/g, '').toUpperCase(); },
+    detect: async () => 'api', demo: false,
   };
 })();
