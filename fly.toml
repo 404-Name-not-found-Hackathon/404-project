@@ -1,0 +1,32 @@
+# Fly.io config. First time: fly launch --no-deploy --copy-config  (pick a unique app name)
+# then: fly volumes create hypemap_data --size 1 --region fra  &&  fly deploy
+app = "hypemap-404"
+primary_region = "fra"
+
+[build]
+
+[env]
+  DATA_DIR = "/data"
+  PORT = "3000"
+
+[[mounts]]
+  source = "hypemap_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "off"   # keep it awake during the hackathon and the demo
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "5s"
+    interval = "15s"
+    timeout = "2s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

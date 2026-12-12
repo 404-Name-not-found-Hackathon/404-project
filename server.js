@@ -57,6 +57,25 @@ async function readJson(req) {
   try { return JSON.parse(buf.toString('utf8') || '{}'); }
   catch { throw Object.assign(new Error('Invalid JSON'), { status: 400 }); }
 }
+function parseCookies(req) {
+  const out = {};
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+// Anonymous fan id: sent by the page (localStorage) and mirrored in a cookie,
+// so clearing only one of them doesn't give a second vote.
+const FAN_COOKIE = 'hm_fan';
+const validFanId = s => typeof s === 'string' && /^[\w-]{8,64}$/.test(s);
+function fanCookie(id) {
+  return `${FAN_COOKIE}=${id}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly`;
+}
+function csvCell(v) {
+  const s = v == null ? '' : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
 function requireAdmin(test, url) {
   if (!test || url.searchParams.get('key') !== test.adminKey)
     throw Object.assign(new Error('Not found or wrong key'), { status: 404 });
@@ -135,7 +154,10 @@ async function handle(req, res) {
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)$/.exec(p))) {
     const test = db.tests[m[1]];
     if (!test) return send(res, 404, { error: 'Test not found' });
-    return send(res, 200, publicTest(test));
+    let fan = parseCookies(req)[FAN_COOKIE];
+    if (!validFanId(fan)) { fan = newId(12); res.setHeader('Set-Cookie', fanCookie(fan)); }
+    const alreadyVoted = (db.sessions[test.id] || []).some(s => s.fanId === fan);
+    return send(res, 200, { ...publicTest(test), alreadyVoted });
   }
 
   // Fan submits a listening session
@@ -144,6 +166,14 @@ async function handle(req, res) {
     const test = db.tests[m[1]];
     if (!test) return send(res, 404, { error: 'Test not found' });
     const b = await readJson(req);
+    // Anti-spam: one session per fan per test. The fan id comes from the page
+    // (localStorage) or, if missing, from the cookie set on a previous visit.
+    const cookieFan = parseCookies(req)[FAN_COOKIE];
+    const fanId = validFanId(b.fanId) ? b.fanId : validFanId(cookieFan) ? cookieFan : null;
+    if (!fanId) return send(res, 400, { error: 'Missing fan id. Reload the page and try again.' });
+    const ids = [fanId, cookieFan].filter(validFanId);
+    if ((db.sessions[test.id] || []).some(s => ids.includes(s.fanId)))
+      return send(res, 409, { error: 'You already sent feedback for this track. Thank you!', duplicate: true });
     const nv = test.versions.length;
     const events = (Array.isArray(b.events) ? b.events : []).slice(0, 2000)
       .filter(e => Number.isInteger(e.v) && e.v >= 0 && e.v < nv && isFinite(e.t) && e.t >= 0 && ['love', 'drop'].includes(e.type))
@@ -151,11 +181,32 @@ async function handle(req, res) {
     const reached = {};
     for (let i = 0; i < nv; i++) { const r = parseFloat((b.reached || {})[i]); if (isFinite(r) && r >= 0) reached[i] = r; }
     const favorite = Number.isInteger(b.favorite) && b.favorite >= 0 && b.favorite < nv ? b.favorite : null;
-    db.sessions[test.id].push({ id: newId(), at: Date.now(), events, reached, favorite,
+    db.sessions[test.id].push({ id: newId(), at: Date.now(), fanId, events, reached, favorite,
       fan: String(b.fan || '').slice(0, 60) });
     save();
+    res.setHeader('Set-Cookie', fanCookie(fanId));
     return send(res, 201, { ok: true });
   }
+
+  // CSV export of every tap (plus how far each fan got and their vote), for the artist
+  if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/export\.csv$/.exec(p))) {
+    const test = db.tests[m[1]]; requireAdmin(test, url);
+    const rows = [['session_id', 'submitted_at', 'version_idx', 'version_label', 'type', 'seconds']];
+    const label = v => test.versions[v] ? test.versions[v].label : '';
+    for (const s of db.sessions[test.id] || []) {
+      const at = new Date(s.at).toISOString();
+      for (const e of s.events) rows.push([s.id, at, e.v, label(e.v), e.type, e.t]);
+      for (const [v, sec] of Object.entries(s.reached || {}))
+        rows.push([s.id, at, +v, label(+v), 'reached', Math.round(sec * 10) / 10]);
+      if (s.favorite != null) rows.push([s.id, at, s.favorite, label(s.favorite), 'favorite', '']);
+    }
+    const name = `hypemap-${test.title.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || test.id}.csv`;
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${name}"` });
+    return res.end('﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n');
+  }
+
+  if (req.method === 'GET' && p === '/api/health') return send(res, 200, { ok: true, tests: Object.keys(db.tests).length });
 
   // Artist dashboard data
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/results$/.exec(p))) {

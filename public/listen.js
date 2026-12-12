@@ -7,9 +7,31 @@ let test, order = [], step = 0, favorite = null;
 const events = [], reached = {};
 const lastTap = { love: 0, drop: 0 };
 
+// Anonymous fan id (anti-spam: the server accepts one session per fan per test)
+function getFanId() {
+  try {
+    let id = localStorage.getItem('hm_fan');
+    if (!id || !/^[\w-]{8,64}$/.test(id)) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
+      localStorage.setItem('hm_fan', id);
+    }
+    return id;
+  } catch { return null; } // storage blocked: the server falls back to its cookie
+}
+const fanId = getFanId();
+const doneKey = `hm_done_${testId}`;
+function showAlreadyDone() {
+  ['intro', 'player', 'vote'].forEach(s => $(s).classList.add('hidden'));
+  $('thanks').classList.remove('hidden');
+  $('thanks').querySelector('.lead').textContent = 'You already sent feedback for this track. Thanks for helping the artist!';
+}
+
 fetch(`/api/tests/${testId}`).then(r => r.json()).then(t => {
   if (t.error) return ($('hTitle').textContent = 'This test does not exist.');
   test = t;
+  let done = t.alreadyVoted;
+  try { done = done || localStorage.getItem(doneKey) === '1'; } catch {}
+  if (done) return showAlreadyDone();
   $('hTitle').textContent = `${t.artist} needs your ears`;
   $('hSub').textContent = `“${t.title}”: unreleased. Help pick the final version.`;
   $('nCount').textContent = t.versions.length;
@@ -82,7 +104,9 @@ $('choices').onclick = e => {
 $('submit').onclick = async () => {
   $('submit').disabled = true;
   const r = await fetch(`/api/tests/${testId}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ events, reached, favorite }) });
+    body: JSON.stringify({ events, reached, favorite, fanId }) });
+  if (r.status === 409) { try { localStorage.setItem(doneKey, '1'); } catch {} return showAlreadyDone(); }
   if (!r.ok) { $('msg').textContent = 'Could not send. Try again.'; $('submit').disabled = false; return; }
+  try { localStorage.setItem(doneKey, '1'); } catch {}
   $('vote').classList.add('hidden'); $('thanks').classList.remove('hidden');
 };

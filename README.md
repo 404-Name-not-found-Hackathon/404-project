@@ -40,9 +40,28 @@ npm test             # unit tests for the aggregation logic
 | `POST` | `/api/tests` | `{artist, title, question?, versionCount, labels[]}` → `{id, adminKey}` |
 | `PUT` | `/api/tests/:id/versions/:i/audio?key=&duration=` | raw audio body |
 | `GET` | `/api/tests/:id` | public, blind test info for fans |
-| `POST` | `/api/tests/:id/sessions` | `{events:[{v,t,type}], reached:{v:sec}, favorite}` |
+| `POST` | `/api/tests/:id/sessions` | `{fanId, events:[{v,t,type}], reached:{v:sec}, favorite}`. One session per fan per test: `409` if this fan (id or `hm_fan` cookie) already sent one |
 | `GET` | `/api/tests/:id/results?key=` | aggregated dashboard data |
+| `GET` | `/api/tests/:id/export.csv?key=` | every tap, how far each fan got (`reached`) and their vote (`favorite`), one row each |
+| `GET` | `/api/health` | `{ok:true}` for the host's health check |
 
 Pages: `/` create · `/t/:id` fan link · `/d/:id?key=…` private dashboard.
+
+## Deploy
+
+The app is one Node process with no dependencies. It needs a **persistent disk** for `data/` (the JSON db and uploaded audio), otherwise every redeploy wipes the tests. Set `DATA_DIR` to the mounted folder. The `Dockerfile` already uses `/data`.
+
+**Railway** (easiest): New Project → Deploy from GitHub repo → it picks up the `Dockerfile`. Then right-click the service → *Attach volume* → mount path `/data`. Settings → Networking → *Generate domain*.
+
+**Fly.io**:
+```bash
+fly launch --no-deploy --copy-config   # choose a unique app name
+fly volumes create hypemap_data --size 1 --region fra
+fly deploy
+```
+
+Seed the deployed app for the demo: `BASE_URL=https://your-app.example npm run seed`.
+
+(Render's free plan has no persistent disk, so data disappears on every restart. Use it only with a paid disk.)
 
 See [TASKS.md](TASKS.md) for who does what.
