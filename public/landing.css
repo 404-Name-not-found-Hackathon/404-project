@@ -61,3 +61,16 @@
   .tiles { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .role-card { transition: none; } .role-card:hover { transform: none; } }
+
+/* "Just want to try it?" (animated in landing.js) */
+.quick summary { list-style: none; justify-content: space-between; flex-wrap: nowrap; }
+.quick summary::-webkit-details-marker { display: none; }
+.quick .q-text { display: flex; gap: 4px 10px; flex-wrap: wrap; align-items: baseline; }
+.quick .chev { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); position: relative;
+  transition: transform 280ms cubic-bezier(.2,.8,.2,1), background 150ms; }
+.quick .chev::before { content: ""; position: absolute; left: 50%; top: 45%; width: 9px; height: 9px; border: solid var(--text);
+  border-width: 0 2px 2px 0; transform: translate(-50%, -50%) rotate(45deg); }
+.quick summary:hover .chev { background: #1d1d26; }
+.quick[open]:not(.closing) .chev { transform: rotate(180deg); }
+.quick-body { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .quick .chev { transition: none; } }

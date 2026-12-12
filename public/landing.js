@@ -13,3 +13,27 @@ HM.ready.then(user => {
   go.textContent = artist ? 'Open my studio →' : 'Open my feed →';
   document.getElementById('welcomeBack').classList.remove('hidden');
 });
+
+// "Just want to try it?": opens and closes with a height animation instead of jumping
+(() => {
+  const det = document.querySelector('details.quick'); if (!det) return;
+  const sum = det.querySelector('summary'), body = det.querySelector('.quick-body');
+  let anim = null;
+  sum.addEventListener('click', e => {
+    e.preventDefault();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { det.open = !det.open; return; }
+    const opening = !det.open || det.classList.contains('closing');
+    const from = det.open ? body.offsetHeight : 0;
+    if (anim) anim.cancel();
+    det.open = true;
+    det.classList.toggle('closing', !opening);
+    const to = opening ? body.scrollHeight : 0;
+    anim = body.animate([{ height: `${from}px`, opacity: from ? 1 : 0 }, { height: `${to}px`, opacity: to ? 1 : 0 }],
+      { duration: opening ? 320 : 240, easing: opening ? 'cubic-bezier(.2,.8,.2,1)' : 'cubic-bezier(.4,0,1,1)' });
+    anim.onfinish = () => {
+      anim = null;
+      if (!opening) { det.open = false; det.classList.remove('closing'); }
+      else if (det.getBoundingClientRect().bottom > innerHeight) sum.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+  });
+})();

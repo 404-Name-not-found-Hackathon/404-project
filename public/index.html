@@ -76,7 +76,8 @@
   </section>
 
   <details class="quick panel">
-    <summary><b>Just want to try it?</b> <span class="muted small">Make a quick test without an account. Your private links are shown once.</span></summary>
+    <summary><span class="q-text"><b>Just want to try it?</b> <span class="muted small">Make a quick test without an account. Your private links are shown once.</span></span><span class="chev" aria-hidden="true"></span></summary>
+    <div class="quick-body">
     <form id="create">
       <div class="row">
         <div><label for="artist">Artist name</label><input id="artist" type="text" required maxlength="120"></div>
@@ -98,10 +99,13 @@
       <div class="copy"><input id="dashLink" type="text" readonly><button type="button" class="ghost" data-copy="dashLink">Copy</button></div>
       <p style="margin-top:18px"><a id="openDash" class="btn" href="#">Open dashboard →</a></p>
     </div>
+    </div>
   </details>
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script src="/nav.js"></script>
+<script src="/auth-form.js"></script>
+<script src="/auth-modal.js"></script>
 <script src="/create.js"></script>
 <script src="/landing.js"></script>
 </body>
