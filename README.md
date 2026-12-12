@@ -41,6 +41,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `public/index.html` + `create.js` | Artist creates a test and uploads versions |
 | `public/listen.html` + `listen.js` | Fan blind-listening experience (mobile first) |
 | `public/dashboard.html` + `dashboard.js` | Artist dashboard with charts (canvas) |
+| `public/dash.css` + `public/present.js` | Dashboard layout (sections, sticky nav, two columns), motion, and the projector mode (live ranking race) |
 | `scripts/seed-demo.js` | Synthetic tracks + simulated fans for development and demo backup |
 | `data/` | `db.json` + uploaded audio (git-ignored) |
 

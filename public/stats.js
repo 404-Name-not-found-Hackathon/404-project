@@ -28,7 +28,13 @@
     return [...m.values()].sort((a, b) => b.count - a.count || a.from - b.from);
   }
 
+  let busy = false, again = false;
   async function load() {
+    if (busy) { again = true; return; }
+    busy = true;
+    try { await fetchStats(); } finally { busy = false; if (again) { again = false; load(); } }
+  }
+  async function fetchStats() {
     try {
       if (!durations.length) {
         const t = await (await fetch(`/api/tests/${testId}`)).json();
@@ -91,22 +97,23 @@
       </div>`;
     }).join('');
 
-    $('statsPanel').innerHTML = `
-      <div class="panel stats-hero">
-        <div class="vhead"><h2>📊 Statistically speaking</h2><span class="muted small">${d.raters} fans rated · ${d.ratingsCount} ratings</span></div>
-        <ul class="insights">${d.findings.length ? d.findings.map(f => `<li>${esc(f)}</li>`).join('') : '<li class="muted">Waiting for ratings…</li>'}</ul>
+    // findings go into "Key takeaways" (dashboard.html), the rest into the Ratings and Comments sections
+    $('statMeta').textContent = d.raters ? `· ${d.raters} fans rated, ${d.ratingsCount} ratings` : '';
+    $('statFindings').innerHTML = d.findings.length ? d.findings.map(f => `<li>${esc(f)}</li>`).join('') : '<li class="muted">Waiting for ratings…</li>';
+    document.dispatchEvent(new Event('hm:stats'));
+    $('ratingsBody').innerHTML = `
+      <div class="panel"><div class="vhead"><h2>⭐ Ratings by criterion</h2><span class="muted small">rater-corrected mean ± 95% CI</span></div>${table}
         <details class="how"><summary>How we compute this</summary>
           <p>Each fan's ratings are standardised (z = (x − μ<sub>fan</sub>) / σ<sub>fan</sub>) and mapped back to the 1–5 scale, so harsh and generous fans count equally.
           Bars show 95% confidence intervals (x̄ ± t<sub>n−1</sub>·s/√n). ★ marks a version that beats the runner-up on that criterion in a Welch t-test (p &lt; 0.05).
-          Vote shares use Wilson intervals; the χ² test checks whether the split could be chance. Rankings use a Bayesian average, so a version with few ratings can't win by luck.</p></details>
-      </div>
-      <div class="panel"><div class="vhead"><h2>⭐ Ratings by criterion</h2><span class="muted small">rater-corrected mean ± 95% CI</span></div>${table}</div>
-      <div class="panel"><div class="vhead"><h2>🏆 Fan ranking</h2><span class="muted small">every fan puts the versions in order</span></div>${rankHtml}</div>
-      <div class="panel"><div class="vhead"><h2>🗳️ Ranked 1st</h2><span class="muted small">with 95% Wilson intervals</span></div>${votes}</div>
-      <div class="panel"><div class="vhead"><h2>💬 Comments on the timeline</h2><span class="muted small">pinned to the second, sentiment-coloured</span></div>${notes}</div>`;
+          Vote shares use Wilson intervals; the χ² test checks whether the split could be chance. Rankings use a Bayesian average, so a version with few ratings can't win by luck.</p></details></div>
+      <div class="rank-grid">
+        <div class="panel"><div class="vhead"><h2>🏆 Fan ranking</h2><span class="muted small">every fan puts the versions in order</span></div>${rankHtml}</div>
+        <div class="panel"><div class="vhead"><h2>🗳️ Ranked 1st</h2><span class="muted small">with 95% Wilson intervals</span></div>${votes}</div>
+      </div>`;
+    $('commentsBody').innerHTML = `<div class="panel"><div class="vhead"><h2>💬 Comments on the timeline</h2><span class="muted small">pinned to the second, sentiment-coloured</span></div>${notes}</div>`;
   }
 
-  load();
-  setInterval(load, 6000);
-  if (window.EventSource) { try { new EventSource(`/api/tests/${testId}/stream?key=${encodeURIComponent(key)}`).addEventListener('update', load); } catch {} }
+  // dashboard.js owns the single live stream (or the polling fallback) and fires 'hm:update'
+  if ($('ratingsBody')) { load(); document.addEventListener('hm:update', load); }
 })();
