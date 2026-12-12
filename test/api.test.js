@@ -197,6 +197,23 @@ test('follow, artist profile, search, feed', async () => {
   assert.strictEqual((await (await as(fan.cookie, '/api/feed')).json()).length, 0);
 });
 
+test('listeners: followers by name, others only counted, owner or key only', async () => {
+  const art = await signup('artist', 'Owner Band'), fol = await signup('listener', 'Follower Fan'), other = await signup('listener', 'Not Following');
+  const t = await preview(art, { maxListens: 10 });
+  await as(fol.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
+  await as(fol.cookie, `/api/tests/${t.id}/start`, 'POST', {});
+  await as(other.cookie, `/api/tests/${t.id}/start`, 'POST', {});
+  await post(`/api/tests/${t.id}/start`, { fanId: 'anon-listener-1' });
+  const r = await (await as(art.cookie, `/api/tests/${t.id}/listeners`)).json();
+  assert.strictEqual(r.total, 3); assert.strictEqual(r.otherAccounts, 1); assert.strictEqual(r.anonymous, 1);
+  assert.strictEqual(r.followersTotal, 1);
+  assert.deepStrictEqual(r.followers.map(f => f.name), ['Follower Fan']);
+  assert.ok(!JSON.stringify(r).includes('Not Following'), 'non-followers are not named');
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners?key=${t.adminKey}`)).status, 200);
+  assert.strictEqual((await as(fol.cookie, `/api/tests/${t.id}/listeners`)).status, 404);
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners`)).status, 404);
+});
+
 test('expiry at exactly N listens, same listener counted once, audio refused after expiry', async () => {
   const art = await signup('artist');
   const t = await preview(art, { maxListens: 2 });

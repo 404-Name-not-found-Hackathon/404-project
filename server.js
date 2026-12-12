@@ -466,6 +466,23 @@ async function handle(req, res) {
     return send(res, 200, items);
   }
 
+  // Who started this preview (owner or ?key=): followers by name, everyone else only as counts.
+  if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/listeners$/.exec(p))) {
+    const t = db.tests[m[1]]; requireAdmin(t, url, me);
+    const listens = t.listens || [];
+    const followers = [];
+    let otherAccounts = 0, anonymous = 0;
+    for (const l of listens) {
+      const u = l.fanKey.startsWith('u:') && db.users[l.fanKey.slice(2)];
+      if (!u) { anonymous++; continue; }
+      if (t.ownerId && follows(u.id, t.ownerId)) followers.push({ id: u.id, name: u.name, at: l.at });
+      else otherAccounts++;
+    }
+    followers.sort((a, b) => b.at - a.at);
+    return send(res, 200, { total: listens.length, followers, otherAccounts, anonymous,
+      followersTotal: t.ownerId ? followersOf(t.ownerId) : 0 });
+  }
+
   // Owner edits a preview: { maxListens?, visibility?, title? }. Raising the limit re-opens an expired preview.
   if (req.method === 'PATCH' && (m = /^\/api\/tests\/([\w-]+)$/.exec(p))) {
     const t = db.tests[m[1]];

@@ -232,6 +232,27 @@ async function loadLimit() {
     $('limitText').textContent = p.maxListens == null ? `${p.listens} listens · no limit`
       : `${p.listens} of ${p.maxListens} listens used · ${p.expired ? 'expired, new fans can’t listen' : `${p.listensLeft} left`}`;
     $('limitBar').style.width = p.maxListens ? `${Math.min(100, 100 * p.listens / p.maxListens)}%` : '0';
+    loadListeners();
+  } catch {}
+}
+
+// Owner only: which followers already heard it (names), everyone else as counts.
+async function loadListeners() {
+  try {
+    const r = await fetch(`/api/tests/${testId}/listeners?${q}`, { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const d = await r.json();
+    $('listenersBox').classList.remove('hidden');
+    $('listenersTitle').textContent = d.followersTotal
+      ? `${d.followers.length} of your ${d.followersTotal} follower${d.followersTotal === 1 ? '' : 's'} listened`
+      : 'No followers yet';
+    const other = [d.otherAccounts && `${d.otherAccounts} other account${d.otherAccounts === 1 ? '' : 's'}`,
+      d.anonymous && `${d.anonymous} without an account`].filter(Boolean).join(' · ');
+    $('listenersOther').textContent = other ? `· plus ${other}` : '';
+    const shown = d.followers.slice(0, 12);
+    $('listenersList').innerHTML = shown.map(f =>
+      `<span style="font-size:13px;font-weight:600;padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:#0f0f14">${esc(f.name)}</span>`).join('')
+      + (d.followers.length > shown.length ? `<span class="muted" style="font-size:13px;font-weight:600;padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:#0f0f14">+${d.followers.length - shown.length} more</span>` : '');
   } catch {}
 }
 

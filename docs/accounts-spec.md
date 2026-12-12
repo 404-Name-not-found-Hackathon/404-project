@@ -48,6 +48,7 @@ A **listen** = a distinct listener starting the preview (`fanKey` = `u:<userId>`
 | `POST` | `/api/tests` | as today; when logged in as artist also sets `ownerId`, and accepts `visibility`, `maxListens` |
 | `PATCH` | `/api/tests/:id` | owner only: `{maxListens?, visibility?, title?}` (raising the limit re-opens an expired preview) |
 | `POST` | `/api/tests/:id/start` | fan starts listening → `{listensLeft, audio: [urls]}` or `403` (followers only), `410` expired |
+| `GET` | `/api/tests/:id/listeners` | owner or `?key=` → `{total, followers: [{id, name, at}], otherAccounts, anonymous, followersTotal}`. Only followers are named; everyone else is a count |
 
 `preview` = `{id, title, artistId, artistName, versions: n, listens, maxListens, listensLeft, expired, visibility, publishedAt}`.
 
