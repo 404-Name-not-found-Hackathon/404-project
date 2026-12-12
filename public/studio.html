@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HypeMap Studio</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/studio.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+</head>
+<body>
+<div class="wrap studio">
+  <header class="st-top">
+    <a class="brand" href="/"><span class="dot"></span>HYPEMAP <span class="muted small st-sub">Studio</span></a>
+    <nav id="nav" class="st-nav hidden">
+      <a id="profileLink" href="#">My profile</a>
+      <button class="ghost small-btn" id="logout" type="button">Log out</button>
+    </nav>
+  </header>
+
+  <!-- not logged in -->
+  <section id="auth" class="hidden">
+    <h1>Your studio</h1>
+    <p class="lead">Upload previews, choose who can hear them and for how long, and see what fans think.</p>
+    <div class="st-auth">
+      <form id="loginForm" class="panel">
+        <h2>Log in</h2>
+        <label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="email" required>
+        <label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password" required>
+        <p class="small err" id="lMsg" role="alert"></p>
+        <button type="submit">Log in</button>
+      </form>
+      <form id="signupForm" class="panel">
+        <h2>New artist account</h2>
+        <label for="sName">Artist name</label><input id="sName" type="text" maxlength="80" autocomplete="nickname" required>
+        <label for="sEmail">Email</label><input id="sEmail" type="email" autocomplete="email" required>
+        <label for="sPass">Password (at least 8 characters)</label><input id="sPass" type="password" minlength="8" autocomplete="new-password" required>
+        <p class="small err" id="sMsg" role="alert"></p>
+        <button type="submit">Create account</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- logged in as listener -->
+  <section id="notArtist" class="hidden panel">
+    <h2>The studio is for artists</h2>
+    <p class="muted">You're logged in as a listener. Your previews from the artists you follow are in your feed.</p>
+    <p><a class="btn" href="/feed">Go to my feed →</a></p>
+  </section>
+
+  <!-- artist -->
+  <section id="app" class="hidden">
+    <div class="st-head">
+      <div>
+        <h1 id="hello">Your previews</h1>
+        <p class="muted" id="summary"></p>
+      </div>
+      <button id="newBtn" type="button">+ New preview</button>
+    </div>
+
+    <form id="createForm" class="panel hidden" novalidate>
+      <div class="vhead"><h2>New preview</h2><button class="ghost small-btn" type="button" id="cancelNew">Cancel</button></div>
+      <label for="cTitle">Track title</label><input id="cTitle" type="text" maxlength="120" required>
+      <label for="cQuestion">Question for fans</label>
+      <input id="cQuestion" type="text" maxlength="200" value="Which version would you add to your playlist?">
+      <label for="cCount">Number of versions</label>
+      <select id="cCount"><option value="2">2</option><option value="3" selected>3</option></select>
+      <div id="cVersions"></div>
+
+      <fieldset class="st-field">
+        <legend>Expires after</legend>
+        <p class="small muted">After this many different listeners, nobody new can hear it and the audio locks.</p>
+        <div class="st-chips" id="cLimit" role="radiogroup">
+          <label><input type="radio" name="limit" value="25"><span>25 listens</span></label>
+          <label><input type="radio" name="limit" value="50" checked><span>50 listens</span></label>
+          <label><input type="radio" name="limit" value="100"><span>100 listens</span></label>
+          <label><input type="radio" name="limit" value=""><span>Never</span></label>
+          <label><input type="radio" name="limit" value="custom"><span>Custom</span></label>
+        </div>
+        <input id="cCustom" class="hidden" type="number" min="1" max="10000" inputmode="numeric" placeholder="Number of listens" aria-label="Custom number of listens">
+      </fieldset>
+
+      <fieldset class="st-field">
+        <legend>Who can listen</legend>
+        <div class="st-chips" role="radiogroup">
+          <label><input type="radio" name="vis" value="link" checked><span>Anyone with the link</span></label>
+          <label><input type="radio" name="vis" value="followers"><span>Followers only</span></label>
+        </div>
+      </fieldset>
+
+      <p class="small err" id="cMsg" role="alert"></p>
+      <button id="cGo" type="submit">Publish preview</button>
+    </form>
+
+    <div id="list" class="st-list"></div>
+
+    <details class="panel st-profile">
+      <summary><b>Profile</b> <span class="muted small">name and bio fans see</span></summary>
+      <form id="profileForm">
+        <label for="pName">Artist name</label><input id="pName" type="text" maxlength="80" required>
+        <label for="pBio">Bio</label><textarea id="pBio" maxlength="280" rows="3"></textarea>
+        <p class="small muted" id="pMsg" role="status"></p>
+        <button type="submit">Save profile</button>
+      </form>
+    </details>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/studio.js"></script>
+</body>
+</html>
