@@ -8,6 +8,7 @@ const { aggregate } = require('./lib/aggregate');
 const { producerNotes } = require('./lib/ai');
 const { analyze, fanReveal, CRITERIA } = require('./lib/analysis');
 const { analyzeConcert, SHOW_CRITERIA, SONG_TAGS } = require('./lib/concert');
+const A = require('./lib/accounts');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -22,6 +23,15 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 let db = { tests: {}, sessions: {} };
 if (fs.existsSync(DB_FILE)) db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
 db.concerts = db.concerts || {}; db.concertReviews = db.concertReviews || {};
+db.users = db.users || {}; db.authSessions = db.authSessions || {}; db.follows = db.follows || {};
+
+// Secret for signed audio urls: AUDIO_SECRET env, or generated once and kept in data/
+const SECRET_FILE = path.join(DATA_DIR, 'audio-secret.txt');
+const AUDIO_SECRET = process.env.AUDIO_SECRET || (() => {
+  try { return fs.readFileSync(SECRET_FILE, 'utf8').trim(); } catch {}
+  const s = crypto.randomBytes(32).toString('base64url'); fs.writeFileSync(SECRET_FILE, s, { mode: 0o600 }); return s;
+})();
+const loginLimit = A.rateLimiter();
 function save() {
   const tmp = DB_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
@@ -87,14 +97,63 @@ function csvCell(v) {
   const s = v == null ? '' : String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
-function requireAdmin(test, url) {
-  if (!test || url.searchParams.get('key') !== test.adminKey)
-    throw Object.assign(new Error('Not found or wrong key'), { status: 404 });
+// Artist access to a test: the private ?key= link, or being logged in as its owner
+function requireAdmin(test, url, me) {
+  if (!test) throw Object.assign(new Error('Not found or wrong key'), { status: 404 });
+  if (me && test.ownerId && me.id === test.ownerId) return;
+  if (url.searchParams.get('key') !== test.adminKey) throw Object.assign(new Error('Not found or wrong key'), { status: 404 });
+}
+
+// ---------- accounts (docs/accounts-spec.md) ----------
+const isHttps = req => String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+function currentUser(req) {
+  const token = parseCookies(req).hm_session;
+  const s = token && db.authSessions[token];
+  if (!s) return null;
+  if (s.expiresAt < Date.now()) { delete db.authSessions[token]; return null; }
+  return db.users[s.userId] || null;
+}
+function userJson(u, self = false) {
+  const j = { id: u.id, role: u.role, name: u.name, bio: u.bio || '' };
+  if (self) j.email = u.email;
+  return j;
+}
+function startSession(res, req, user) {
+  const now = Date.now();
+  for (const [t, s] of Object.entries(db.authSessions)) if (s.expiresAt < now) delete db.authSessions[t]; // tidy up
+  const token = A.newToken();
+  db.authSessions[token] = { userId: user.id, expiresAt: A.sessionExpiry(now) };
+  res.setHeader('Set-Cookie', A.sessionCookie(token, isHttps(req)));
+}
+const followersOf = artistId => Object.values(db.follows).filter(list => list.includes(artistId)).length;
+const follows = (userId, artistId) => !!(db.follows[userId] || []).includes(artistId);
+const listensOf = t => (t.listens || []).length;
+const isExpired = t => t.maxListens != null && listensOf(t) >= t.maxListens;
+// Can this viewer see / play the preview at all? (followers-only previews need a logged-in follower or the owner)
+function canAccess(t, me) {
+  if ((t.visibility || 'link') !== 'followers') return true;
+  return !!me && (me.id === t.ownerId || follows(me.id, t.ownerId));
+}
+function previewJson(t) {
+  const listens = listensOf(t), max = t.maxListens ?? null, owner = t.ownerId && db.users[t.ownerId];
+  return { id: t.id, title: t.title, artistId: t.ownerId || null, artistName: owner ? owner.name : t.artist,
+    versions: t.versions.length, listens, maxListens: max, listensLeft: max == null ? null : Math.max(0, max - listens),
+    expired: isExpired(t), visibility: t.visibility || 'link', publishedAt: t.publishedAt || t.createdAt };
+}
+const testsOwnedBy = id => Object.values(db.tests).filter(t => t.ownerId === id);
+const testForFile = file => Object.values(db.tests).find(t => t.versions.some(v => v.file === file));
+function parseMaxListens(x) {
+  if (x === null || x === 'never' || x === '') return { ok: true, value: null };
+  const n = Number(x);
+  return Number.isInteger(n) && n >= 1 && n <= 10000 ? { ok: true, value: n } : { ok: false };
 }
 function publicTest(t) {
+  const owned = !!t.ownerId;
   return {
     id: t.id, title: t.title, artist: t.artist, question: t.question,
-    versions: t.versions.map((v, i) => ({ idx: i, audioUrl: v.file ? `/audio/${v.file}` : null, duration: v.duration })),
+    versions: t.versions.map((v, i) => ({ idx: i, audioUrl: v.file && !owned ? `/audio/${v.file}` : null, duration: v.duration })),
+    ...(owned ? { owned: true, artistId: t.ownerId, visibility: t.visibility || 'link', maxListens: t.maxListens ?? null,
+      listensLeft: t.maxListens == null ? null : Math.max(0, t.maxListens - listensOf(t)), expired: isExpired(t) } : {}),
   };
 }
 
@@ -123,6 +182,7 @@ function serveFile(req, res, file) {
 // ---------- routes ----------
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  const me = currentUser(req);
   const p = url.pathname;
   let m;
 
@@ -132,20 +192,28 @@ async function handle(req, res) {
     const title = String(b.title || '').trim().slice(0, 120);
     const artist = String(b.artist || '').trim().slice(0, 120);
     const n = Math.max(2, Math.min(3, parseInt(b.versionCount, 10) || 2));
-    if (!title || !artist) return send(res, 400, { error: 'title and artist are required' });
+    const asArtist = me && me.role === 'artist';
+    const finalArtist = artist || (asArtist ? me.name : '');
+    if (!title || !finalArtist) return send(res, 400, { error: 'title and artist are required' });
+    const ml = parseMaxListens(b.maxListens ?? null);
+    if (!ml.ok) return send(res, 400, { error: 'maxListens must be a whole number from 1 to 10000, or null' });
+    if (b.visibility != null && !['link', 'followers'].includes(b.visibility)) return send(res, 400, { error: "visibility must be 'link' or 'followers'" });
     const test = {
       id: newId(), adminKey: newId(12), title, artist,
       question: String(b.question || 'Which version would you add to your playlist?').slice(0, 200),
       versions: Array.from({ length: n }, (_, i) => ({ label: String((b.labels || [])[i] || `Version ${'ABC'[i]}`).slice(0, 60), file: null, duration: null })),
       createdAt: Date.now(),
+      ownerId: asArtist ? me.id : null, visibility: asArtist ? (b.visibility || 'link') : 'link',
+      maxListens: asArtist ? ml.value : null, listens: [], publishedAt: Date.now(),
     };
+    test.artist = finalArtist;
     db.tests[test.id] = test; db.sessions[test.id] = []; save();
     return send(res, 201, { id: test.id, adminKey: test.adminKey });
   }
 
   // Upload audio for one version (raw body, Content-Type audio/*). ?key=ADMIN&duration=SECONDS
   if (req.method === 'PUT' && (m = /^\/api\/tests\/([\w-]+)\/versions\/(\d)\/audio$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url);
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
     const v = test.versions[+m[2]];
     if (!v) return send(res, 404, { error: 'No such version' });
     const ext = AUDIO_EXT[(req.headers['content-type'] || '').split(';')[0].trim()];
@@ -216,7 +284,7 @@ async function handle(req, res) {
 
   // CSV export of every tap (plus how far each fan got and their vote), for the artist
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/export\.csv$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url);
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
     const rows = [['session_id', 'submitted_at', 'version_idx', 'version_label', 'type', 'seconds']];
     const label = v => test.versions[v] ? test.versions[v].label : '';
     for (const s of db.sessions[test.id] || []) {
@@ -245,13 +313,13 @@ async function handle(req, res) {
 
   // Statistics for the artist: rater-corrected ratings with CIs, significance tests, notes + sentiment
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/stats$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url);
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
     return send(res, 200, analyze(test, db.sessions[test.id] || []));
   }
 
   // Delete a test (artist only): removes its sessions and audio files
   if (req.method === 'DELETE' && (m = /^\/api\/tests\/([\w-]+)$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url);
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
     for (const v of test.versions) if (v.file) fs.rm(path.join(UPLOAD_DIR, v.file), () => {});
     delete db.tests[test.id]; delete db.sessions[test.id]; save();
     return send(res, 200, { ok: true });
@@ -312,18 +380,141 @@ async function handle(req, res) {
       ...analyzeConcert(c, db.concertReviews[c.id] || []) });
   }
 
+  // ---------- accounts ----------
+  if (req.method === 'POST' && p === '/api/auth/register') {
+    const v = A.validateRegistration(await readJson(req));
+    if (v.error) return send(res, 400, { error: v.error });
+    if (Object.values(db.users).some(u => u.email === v.email)) return send(res, 409, { error: 'An account with this email already exists. Log in instead.' });
+    const { hash, salt } = await A.hashPassword(v.password);
+    const user = { id: newId(), role: v.role, email: v.email, name: v.name, bio: '', passwordHash: hash, passwordSalt: salt, createdAt: Date.now() };
+    db.users[user.id] = user;
+    startSession(res, req, user); save();
+    return send(res, 201, { user: userJson(user, true) });
+  }
+  if (req.method === 'POST' && p === '/api/auth/login') {
+    const b = await readJson(req);
+    const email = String(b.email || '').trim().toLowerCase();
+    if (loginLimit.blocked(email)) return send(res, 429, { error: 'Too many failed attempts. Try again in 15 minutes.' });
+    const user = Object.values(db.users).find(u => u.email === email);
+    const ok = user ? await A.verifyPassword(String(b.password || ''), user.passwordHash, user.passwordSalt)
+      : (await A.hashPassword('timing-equaliser'), false);
+    if (!ok) { loginLimit.fail(email); return send(res, 401, { error: 'Wrong email or password' }); }
+    loginLimit.reset(email);
+    startSession(res, req, user); save();
+    return send(res, 200, { user: userJson(user, true) });
+  }
+  if (req.method === 'POST' && p === '/api/auth/logout') {
+    const token = parseCookies(req).hm_session;
+    if (token && db.authSessions[token]) { delete db.authSessions[token]; save(); }
+    res.setHeader('Set-Cookie', A.clearSessionCookie(isHttps(req)));
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/me' && (req.method === 'GET' || req.method === 'PATCH')) {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (req.method === 'PATCH') {
+      const b = await readJson(req);
+      if (b.name != null) {
+        const name = String(b.name).trim().replace(/\s+/g, ' ').slice(0, 80);
+        if (!name) return send(res, 400, { error: 'Name cannot be empty' });
+        me.name = name;
+      }
+      if (b.bio != null) me.bio = String(b.bio).trim().slice(0, 280);
+      save();
+    }
+    return send(res, 200, { user: userJson(me, true) });
+  }
+
+  // ---------- artists, follows, feed ----------
+  if (req.method === 'GET' && p === '/api/artists') {
+    const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+    const list = Object.values(db.users).filter(u => u.role === 'artist' && (!q || u.name.toLowerCase().includes(q)))
+      .map(u => ({ ...userJson(u), followers: followersOf(u.id), previews: testsOwnedBy(u.id).filter(t => canAccess(t, me)).length }))
+      .sort((a, b) => b.followers - a.followers || a.name.localeCompare(b.name)).slice(0, 20);
+    return send(res, 200, list);
+  }
+  if (req.method === 'GET' && (m = /^\/api\/artists\/([\w-]+)$/.exec(p))) {
+    const a = db.users[m[1]];
+    if (!a || a.role !== 'artist') return send(res, 404, { error: 'Artist not found' });
+    const previews = testsOwnedBy(a.id).filter(t => canAccess(t, me)).map(previewJson).sort((x, y) => y.publishedAt - x.publishedAt);
+    return send(res, 200, { artist: userJson(a), followers: followersOf(a.id), following: !!me && follows(me.id, a.id), previews });
+  }
+  if ((req.method === 'POST' || req.method === 'DELETE') && (m = /^\/api\/artists\/([\w-]+)\/follow$/.exec(p))) {
+    if (!me) return send(res, 401, { error: 'Log in to follow artists' });
+    if (me.role !== 'listener') return send(res, 403, { error: 'Only listeners can follow artists' });
+    const a = db.users[m[1]];
+    if (!a || a.role !== 'artist') return send(res, 404, { error: 'Artist not found' });
+    const list = db.follows[me.id] || [];
+    db.follows[me.id] = req.method === 'POST' ? [...new Set([...list, a.id])] : list.filter(x => x !== a.id);
+    save();
+    return send(res, 200, { following: req.method === 'POST', followers: followersOf(a.id) });
+  }
+  if (req.method === 'GET' && p === '/api/feed') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (me.role !== 'listener') return send(res, 403, { error: 'The feed is for listeners' });
+    const key = `u:${me.id}`, followed = new Set(db.follows[me.id] || []);
+    const items = Object.values(db.tests).filter(t => t.ownerId && followed.has(t.ownerId) && canAccess(t, me))
+      .map(t => ({ ...previewJson(t), heard: (t.listens || []).some(l => l.fanKey === key) }))
+      .sort((a, b) => (a.expired - b.expired) || (b.publishedAt - a.publishedAt));
+    return send(res, 200, items);
+  }
+  if (req.method === 'GET' && p === '/api/me/previews') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (me.role !== 'artist') return send(res, 403, { error: 'Only artists have previews' });
+    const items = testsOwnedBy(me.id).map(t => ({ ...previewJson(t), dashboardUrl: `/d/${t.id}?key=${t.adminKey}`,
+      fanUrl: `/t/${t.id}`, sessions: (db.sessions[t.id] || []).length })).sort((a, b) => b.publishedAt - a.publishedAt);
+    return send(res, 200, items);
+  }
+
+  // Owner edits a preview: { maxListens?, visibility?, title? }. Raising the limit re-opens an expired preview.
+  if (req.method === 'PATCH' && (m = /^\/api\/tests\/([\w-]+)$/.exec(p))) {
+    const t = db.tests[m[1]];
+    if (!t) return send(res, 404, { error: 'Test not found' });
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (me.id !== t.ownerId) return send(res, 403, { error: 'Only the artist who owns this preview can change it' });
+    const b = await readJson(req);
+    if ('maxListens' in b) { const ml = parseMaxListens(b.maxListens); if (!ml.ok) return send(res, 400, { error: 'maxListens must be a whole number from 1 to 10000, or null' }); t.maxListens = ml.value; }
+    if (b.visibility != null) { if (!['link', 'followers'].includes(b.visibility)) return send(res, 400, { error: "visibility must be 'link' or 'followers'" }); t.visibility = b.visibility; }
+    if (b.title != null) { const title = String(b.title).trim().slice(0, 120); if (!title) return send(res, 400, { error: 'Title cannot be empty' }); t.title = title; }
+    save();
+    return send(res, 200, previewJson(t));
+  }
+
+  // A fan starts listening: counts one listen per distinct listener, hands out signed audio urls.
+  if (req.method === 'POST' && (m = /^\/api\/tests\/([\w-]+)\/start$/.exec(p))) {
+    const t = db.tests[m[1]];
+    if (!t) return send(res, 404, { error: 'Test not found' });
+    const b = await readJson(req);
+    if (!canAccess(t, me)) return send(res, 403, { error: 'This preview is for followers only. Log in and follow the artist to listen.', reason: me ? 'not-following' : 'login' });
+    let fanKey;
+    if (me) fanKey = `u:${me.id}`;
+    else {
+      let fan = validFanId(b.fanId) ? b.fanId : parseCookies(req)[FAN_COOKIE];
+      if (!validFanId(fan)) { fan = newId(12); res.setHeader('Set-Cookie', fanCookie(fan)); }
+      fanKey = `f:${fan}`;
+    }
+    const isOwner = !!me && me.id === t.ownerId;
+    t.listens = t.listens || [];
+    const already = t.listens.some(l => l.fanKey === fanKey);
+    if (!isOwner && !already) {
+      if (isExpired(t)) return send(res, 410, { error: 'This preview has expired. The artist only let the first fans hear it.', expired: true });
+      t.listens.push({ fanKey, at: Date.now() }); save();
+    }
+    const audio = t.versions.map(v => !v.file ? null : t.ownerId ? `/audio/${v.file}?t=${A.signAudio(AUDIO_SECRET, v.file, fanKey)}` : `/audio/${v.file}`);
+    return send(res, 200, { listensLeft: t.maxListens == null ? null : Math.max(0, t.maxListens - listensOf(t)), audio });
+  }
+
   if (req.method === 'GET' && p === '/api/health') return send(res, 200, { ok: true, tests: Object.keys(db.tests).length });
 
   // Artist dashboard data
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/results$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url);
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
     return send(res, 200, { test: { ...publicTest(test), labels: test.versions.map(v => v.label) },
       ...aggregate(test, db.sessions[test.id] || []) });
   }
 
   // Producer notes written by Claude (cached until new fans arrive). ?refresh=1 forces a new call.
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/ai$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url);
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
     const sessions = db.sessions[test.id] || [];
     const cached = aiCache.get(test.id);
     if (cached && cached.sessions === sessions.length && !url.searchParams.get('refresh')) return send(res, 200, cached.result);
@@ -334,7 +525,7 @@ async function handle(req, res) {
 
   // Live stream: dashboard gets an `update` event whenever a fan submits.
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/stream$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url);
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write('retry: 3000\n\n');
     if (!streams.has(test.id)) streams.set(test.id, new Set());
@@ -344,7 +535,16 @@ async function handle(req, res) {
     return;
   }
 
-  if (req.method === 'GET' && (m = /^\/audio\/([\w.-]+)$/.exec(p))) return serveFile(req, res, path.join(UPLOAD_DIR, m[1]));
+  if (req.method === 'GET' && (m = /^\/audio\/([\w.-]+)$/.exec(p))) {
+    const t = testForFile(m[1]);
+    if (t && t.ownerId && !(me && me.id === t.ownerId)) {
+      const fanKey = A.verifyAudio(AUDIO_SECRET, m[1], url.searchParams.get('t'));
+      if (!fanKey) return send(res, 403, { error: 'This audio link is not valid or has expired' });
+      // once expired, only people who had already started can finish
+      if (isExpired(t) && !(t.listens || []).some(l => l.fanKey === fanKey)) return send(res, 410, { error: 'This preview has expired' });
+    }
+    return serveFile(req, res, path.join(UPLOAD_DIR, m[1]));
+  }
 
   // Pretty routes -> static pages
   if (req.method === 'GET') {

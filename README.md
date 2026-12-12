@@ -63,6 +63,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `GET` | `/api/concerts/:id` | public show info (never the code) |
 | `POST` | `/api/concerts/:id/reviews` | `{fanId, code, songs:{i:{score,tags}}, criteria, comment}`. `403` wrong code, `409` already reviewed |
 | `GET` | `/api/concerts/:id/results?key=` | setlist ranking, verdicts, show criteria, comments |
+| | `/api/auth/*`, `/api/me`, `/api/artists`, `/api/feed`, `/api/me/previews`, `PATCH /api/tests/:id`, `POST /api/tests/:id/start` | accounts, follows, feed and expiring previews: see [docs/accounts-spec.md](docs/accounts-spec.md). Demo accounts from the seed: `artist@demo.hm` / `fan@demo.hm`, password `demo1234` |
 | `GET` | `/api/health` | `{ok:true}` for the host's health check |
 
 Pages: `/` create · `/t/:id` fan link · `/d/:id?key=…` private dashboard · `/live` create a show · `/c/:id` fan review of a show · `/cd/:id?key=…` show dashboard.

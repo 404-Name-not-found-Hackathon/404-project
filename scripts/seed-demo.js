@@ -7,7 +7,16 @@ const DUR = 40;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const clamp = x => Math.max(1, Math.min(5, Math.round(x)));
-const json = (url, method, body) => fetch(BASE + url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const json = (url, method, body, cookie) => fetch(BASE + url, { method, body: JSON.stringify(body),
+  headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) } });
+
+// Demo accounts (docs/accounts-spec.md). Logs in if they already exist. Returns the session cookie.
+async function account(email, name, role) {
+  let r = await json('/api/auth/register', 'POST', { email, password: 'demo1234', name, role });
+  if (r.status === 409) r = await json('/api/auth/login', 'POST', { email, password: 'demo1234' });
+  if (!r.ok) throw new Error(`could not log in ${email}: ${(await r.json()).error}`);
+  return r.headers.get('set-cookie').split(';')[0];
+}
 
 // Per version: where fans love it, where they drop, how many leave early, how they rate it, what they say.
 const profile = [
@@ -19,9 +28,9 @@ const profile = [
     notes: [[18, 24, 'repetitive', 'where did the drums go'], [19, 25, 'boring', 'lost me here'], [7, 11, 'vibe', 'nice start']] },
 ];
 
-async function seedTest() {
+async function seedTest(artistCookie) {
   const t = await (await json('/api/tests', 'POST', { artist: 'Demo Artist', title: 'Midnight Signal', versionCount: 3,
-    labels: ['Original mix', 'Shorter intro', 'Alt chorus'] })).json();
+    labels: ['Original mix', 'Shorter intro', 'Alt chorus'], maxListens: 50, visibility: 'link' }, artistCookie)).json();
   for (let v = 0; v < 3; v++)
     await fetch(`${BASE}/api/tests/${t.id}/versions/${v}/audio?key=${t.adminKey}&duration=${DUR}`,
       { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.from(makeBeat(v, { seconds: DUR })) });
@@ -38,7 +47,9 @@ async function seedTest() {
     });
     const x = Math.random();
     const favorite = x < profile[0].vote ? 0 : x < profile[0].vote + profile[1].vote ? 1 : 2;
-    await json(`/api/tests/${t.id}/sessions`, 'POST', { events, reached, favorite, ratings, notes, fanId: `seed-fan-${t.id}-${f}` });
+    const fanId = `seed-fan-${t.id}-${f}`;
+    await json(`/api/tests/${t.id}/start`, 'POST', { fanId }); // counts the listen (40 of 50)
+    await json(`/api/tests/${t.id}/sessions`, 'POST', { events, reached, favorite, ratings, notes, fanId });
   }
   console.log(`Fan link:          ${BASE}/t/${t.id}`);
   console.log(`Dashboard link:    ${BASE}/d/${t.id}?key=${t.adminKey}`);
@@ -60,4 +71,26 @@ async function seedConcert() {
   console.log(`Concert dashboard: ${BASE}/cd/${c.id}?key=${c.adminKey}`);
 }
 
-seedTest().then(seedConcert).catch(e => { console.error('Is the server running? (npm start)\n', e.message); process.exit(1); });
+// A preview that already reached its limit (3 listens), to show the "expired" state
+async function seedExpired(artistCookie) {
+  const t = await (await json('/api/tests', 'POST', { title: 'Paper Planes (demo v1)', versionCount: 2,
+    labels: ['Acoustic', 'Full band'], maxListens: 3 }, artistCookie)).json();
+  for (let v = 0; v < 2; v++)
+    await fetch(`${BASE}/api/tests/${t.id}/versions/${v}/audio?key=${t.adminKey}&duration=20`,
+      { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.from(makeBeat(v, { seconds: 20 })) });
+  for (let f = 0; f < 3; f++) await json(`/api/tests/${t.id}/start`, 'POST', { fanId: `seed-early-${t.id}-${f}` });
+  console.log(`Expired preview:   ${BASE}/t/${t.id}`);
+}
+
+async function main() {
+  const artist = await account('artist@demo.hm', 'Demo Artist', 'artist');
+  const fan = await account('fan@demo.hm', 'Demo Fan', 'listener');
+  const me = await (await json('/api/me', 'GET', undefined, artist)).json();
+  await json(`/api/artists/${me.user.id}/follow`, 'POST', {}, fan);
+  await seedTest(artist);
+  await seedExpired(artist);
+  await seedConcert();
+  console.log('Demo accounts (password demo1234): artist@demo.hm (artist) · fan@demo.hm (listener, follows Demo Artist)');
+}
+
+main().catch(e => { console.error('Is the server running? (npm start)\n', e.message); process.exit(1); });
