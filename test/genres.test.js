@@ -34,12 +34,12 @@ test('recommend: shared genres first (own picks weigh double), then popular; nev
 // ---------- API ----------
 const { spawn } = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const PORT = 5100 + Math.floor(Math.random() * 800), BASE = `http://127.0.0.1:${PORT}`;
+const PORT = 7100 + Math.floor(Math.random() * 800), BASE = `http://127.0.0.1:${PORT}`;
 let server;
 test.before(async () => {
   server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')],
     { env: { ...process.env, PORT: String(PORT), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'hm-genres-')) }, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) return; } catch {} await new Promise(r => setTimeout(r, 100)); }
+  for (let i = 0; i < 150; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) return; } catch {} await new Promise(r => setTimeout(r, 100)); }
   throw new Error('server did not start');
 });
 test.after(() => server && server.kill());

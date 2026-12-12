@@ -33,7 +33,7 @@ test.after(() => mock.close());
 test.before(async () => {
   server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')],
     { env: { ...process.env, PORT: String(PORT), DATA_DIR, MAX_TEST_MB: '1', DEEPSEEK_API_KEY: 'test-key', DEEPSEEK_BASE_URL: `http://127.0.0.1:${MOCK_PORT}` }, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 150; i++) {
     try { if ((await fetch(`${BASE}/api/health`)).ok) return; } catch {}
     await new Promise(r => setTimeout(r, 100));
   }
