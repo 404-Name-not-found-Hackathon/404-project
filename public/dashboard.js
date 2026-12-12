@@ -29,7 +29,7 @@ async function fetchResults() {
   try { r = await fetch(`/api/tests/${testId}/results?${q}`); d = await r.json(); } catch { return; }
   if (!r.ok) {
     $('title').textContent = 'Dashboard not found';
-    $('sub').textContent = '';
+    $('sub').textContent = ''; $('eyebrow').textContent = 'Artist dashboard';
     $('notFound').classList.remove('hidden'); $('dashMain').classList.add('hidden');
     return false;
   }
@@ -79,7 +79,7 @@ function connectLive() {
 function render() {
   const { test, versions } = data;
   $('title').textContent = `“${test.title}”`;
-  $('sub').textContent = `${test.artist} · ${versions.length} versions · blind test`;
+  $('sub').textContent = `${test.artist} · ${versions.length} versions`;
   countTo($('sFans'), data.sessions);
   $('sWinner').textContent = data.winner != null ? versions[data.winner].label : '–';
   countTo($('sLove'), versions.reduce((a, v) => a + v.loveTotal, 0));

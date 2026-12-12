@@ -42,6 +42,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `public/listen.html` + `listen.js` | Fan blind-listening experience (mobile first) |
 | `public/dashboard.html` + `dashboard.js` | Artist dashboard with charts (canvas) |
 | `public/dash.css` + `public/present.js` | Dashboard layout (sections, sticky nav, two columns), motion, and the projector mode (live ranking race) |
+| `public/app.css` | The artist side (studio, dashboard) in the fan pages’ look: glow, eyebrow labels, gradient primary buttons. Moves into `style.css` with the tokens from #14 |
 | `scripts/seed-demo.js` | Synthetic tracks + simulated fans for development and demo backup |
 | `data/` | `db.json` + uploaded audio (git-ignored) |
 
