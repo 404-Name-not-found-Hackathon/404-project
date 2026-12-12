@@ -5,72 +5,124 @@
 <title>HypeMap — dashboard</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/stats.css">
+<link rel="stylesheet" href="/dash.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
 </head>
-<body>
-<div class="wrap">
+<body class="dash">
+<div class="wrap wide">
   <header class="brand"><span class="dot"></span>HYPEMAP <span class="muted small" style="font-weight:400">· artist dashboard</span>
     <span class="live hidden" id="live"><i></i>LIVE</span></header>
   <h1 id="title">Loading…</h1>
   <p class="lead" id="sub"></p>
 
-  <div class="panel share-panel">
-    <div class="share-qr"><img id="fanQr" alt="QR code: scan to join the test"><span class="muted small">Scan to join</span></div>
-    <div class="share-main">
-      <label style="margin-top:0">Fan link</label>
-      <div class="copy"><input id="fanLink" type="text" readonly><button class="ghost" id="copy">Copy</button></div>
-      <div class="share-actions">
-        <button class="ghost" id="qrFull">⛶ Show QR full screen</button>
-        <a class="btn ghost" id="csv" href="#" download>⬇ Export CSV</a>
-      </div>
-      <div id="limitBox" class="hidden" style="margin-top:14px">
-        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px">
-          <span id="limitText" class="muted"></span><a href="/studio">Change in Studio →</a></div>
-        <div style="height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px">
-          <div id="limitBar" style="height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--love))"></div></div>
-        <div id="listenersBox" class="hidden" style="margin-top:14px">
-          <p class="small" style="margin:0 0 8px"><b id="listenersTitle"></b> <span class="muted" id="listenersOther"></span></p>
-          <div id="listenersList" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+  <!-- shown only when the link is wrong -->
+  <div id="notFound" class="panel nf hidden" role="alert">
+    <h2>We couldn’t open this dashboard</h2>
+    <p class="muted">The link is wrong or incomplete. Open the dashboard from your <a href="/studio">Studio</a>, or use the private link you got when you created the test (it ends in <code>?key=…</code>).</p>
+  </div>
+
+  <div id="dashMain" class="hidden">
+    <nav class="secnav" aria-label="Dashboard sections">
+      <a href="#overview">Overview</a><a href="#versions">Versions</a><a href="#ratings">Ratings</a><a href="#comments">Comments</a>
+      <span class="secnav-gap"></span>
+      <button class="present-btn" id="presentBtn" type="button" aria-label="Present on a projector">▶<span class="pb-text"> Present</span></button>
+    </nav>
+
+    <section id="overview" class="dsec">
+      <div class="ov-grid">
+        <div class="ov-main">
+          <div class="stats">
+            <div class="stat"><span class="muted small">Fans listened</span><b id="sFans" data-count>0</b></div>
+            <div class="stat"><span class="muted small">Winner</span><b id="sWinner">–</b></div>
+            <div class="stat"><span class="muted small">🔥 Love taps</span><b id="sLove" data-count>0</b></div>
+            <div class="stat"><span class="muted small">💤 Drop taps</span><b id="sDrop" data-count>0</b></div>
+          </div>
+
+          <div class="panel takeaways">
+            <div class="vhead"><h2>Key takeaways <span class="tag" id="aiSource"></span></h2>
+              <button class="ghost small-btn" id="aiRefresh" type="button">↻ Regenerate</button></div>
+            <div class="notes" id="notes"><p class="muted">Waiting for the first fans…</p></div>
+            <details class="more" id="moreFindings">
+              <summary>All findings <span class="muted small" id="findCount"></span></summary>
+              <h3>From the taps</h3>
+              <ul class="insights" id="insights"><li class="muted">Waiting for the first fans…</li></ul>
+              <h3>From the ratings <span class="muted small" id="statMeta"></span></h3>
+              <ul class="insights" id="statFindings"><li class="muted">Waiting for ratings…</li></ul>
+            </details>
+            <div class="share-row">
+              <button class="ghost small-btn" id="shareCard" type="button">⬇ Share results image</button>
+            </div>
+          </div>
         </div>
+
+        <aside class="ov-side">
+          <div class="panel share-panel">
+            <div class="share-qr"><img id="fanQr" alt="QR code: scan to join the test"><span class="muted small">Scan to join</span></div>
+            <div class="share-main">
+              <label for="fanLink" style="margin-top:0">Fan link</label>
+              <div class="copy"><input id="fanLink" type="text" readonly><button class="ghost" id="copy" type="button">Copy</button></div>
+              <div class="share-actions">
+                <button class="ghost" id="qrFull" type="button">⛶ QR full screen</button>
+                <a class="btn ghost" id="csv" href="#" download>⬇ Export CSV</a>
+              </div>
+              <div id="limitBox" class="hidden" style="margin-top:14px">
+                <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px">
+                  <span id="limitText" class="muted"></span><a href="/studio">Change in Studio →</a></div>
+                <div style="height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px">
+                  <div id="limitBar" style="height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--love))"></div></div>
+                <div id="listenersBox" class="hidden" style="margin-top:14px">
+                  <p class="small" style="margin:0 0 8px"><b id="listenersTitle"></b> <span class="muted" id="listenersOther"></span></p>
+                  <div id="listenersList" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
-    </div>
+    </section>
+
+    <section id="versions" class="dsec">
+      <div class="panel">
+        <div class="vhead"><h2>Versions compared</h2><span class="muted small">% of fans still listening, second by second</span></div>
+        <canvas class="chart" id="compare"></canvas>
+        <div class="votes" id="votes"></div>
+      </div>
+      <div id="charts" class="charts-grid"></div>
+      <p class="small muted">Click anywhere on a chart to play that version from that second.</p>
+    </section>
+
+    <section id="ratings" class="dsec"><div id="ratingsBody"></div></section>
+    <section id="comments" class="dsec"><div id="commentsBody"></div></section>
   </div>
-  <div class="qr-overlay hidden" id="qrOverlay" role="dialog" aria-label="QR code full screen">
-    <img id="qrBig" alt="QR code: scan to join the test">
-    <p>Scan with your phone camera to join the test</p>
-    <p class="muted small">Tap anywhere to close</p>
-  </div>
-
-  <div class="stats">
-    <div class="stat"><span class="muted small">Fans listened</span><b id="sFans">0</b></div>
-    <div class="stat"><span class="muted small">Winner</span><b id="sWinner">–</b></div>
-    <div class="stat"><span class="muted small">🔥 Love taps</span><b id="sLove">0</b></div>
-    <div class="stat"><span class="muted small">💤 Drop taps</span><b id="sDrop">0</b></div>
-  </div>
-
-  <div class="panel">
-    <div class="vhead"><h2>Producer notes <span class="tag" id="aiSource"></span></h2>
-      <button class="ghost small-btn" id="aiRefresh">↻ Regenerate</button></div>
-    <div class="notes" id="notes"><p class="muted">Waiting for the first fans…</p></div>
-  </div>
-
-  <div class="panel">
-    <div class="vhead"><h2>Versions compared</h2><span class="muted small">% of fans still listening, second by second</span></div>
-    <canvas class="chart" id="compare"></canvas>
-    <div class="votes" id="votes"></div>
-  </div>
-
-  <div class="panel"><h2>What the data says</h2><ul class="insights" id="insights"><li class="muted">Waiting for the first fans…</li></ul></div>
-
-  <div id="statsPanel"></div>
-
-  <div id="charts"></div>
-  <p class="small muted">Click anywhere on a chart to play that version from that second.</p>
 </div>
-<div class="toast" id="toast"></div>
+
+<div class="qr-overlay hidden" id="qrOverlay" role="dialog" aria-label="QR code full screen">
+  <img id="qrBig" alt="QR code: scan to join the test">
+  <p>Scan with your phone camera to join the test</p>
+  <p class="muted small">Tap anywhere to close</p>
+</div>
+
+<!-- projector mode -->
+<div class="present hidden" id="present" role="dialog" aria-label="Presentation mode">
+  <div class="pr-left">
+    <p class="pr-eyebrow">Scan to listen</p>
+    <div class="pr-qr"><img id="prQr" alt="QR code: scan to join the test"><span class="pr-ping" id="prPing"></span></div>
+    <p class="pr-link" id="prLink"></p>
+  </div>
+  <div class="pr-right">
+    <p class="pr-eyebrow" id="prTitle"></p>
+    <div class="pr-count"><b id="prFans">0</b><span>fans listened</span><span class="pr-plus" id="prPlus" aria-hidden="true"></span></div>
+    <div class="pr-race" id="prRace" aria-live="polite"></div>
+    <p class="pr-note" id="prNote">Ranked 1st by fans</p>
+  </div>
+  <button class="pr-close" id="prClose" type="button" aria-label="Leave presentation mode">✕</button>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
 <audio id="audio"></audio>
 <script src="/dashboard.js"></script>
 <script src="/stats.js"></script>
 <script src="/share.js"></script>
+<script src="/present.js"></script>
 </body>
 </html>

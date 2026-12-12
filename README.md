@@ -41,6 +41,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `public/index.html` + `create.js` | Artist creates a test and uploads versions |
 | `public/listen.html` + `listen.js` | Fan blind-listening experience (mobile first) |
 | `public/dashboard.html` + `dashboard.js` | Artist dashboard with charts (canvas) |
+| `public/dash.css` + `public/present.js` | Dashboard layout (sections, sticky nav, two columns), motion, and the projector mode (live ranking race) |
 | `scripts/seed-demo.js` | Synthetic tracks + simulated fans for development and demo backup |
 | `data/` | `db.json` + uploaded audio (git-ignored) |
 
@@ -66,6 +67,7 @@ npm test             # unit tests (aggregation + AI notes)
 | | `/api/auth/*`, `/api/me`, `/api/artists`, `/api/feed`, `/api/me/previews`, `PATCH /api/tests/:id`, `POST /api/tests/:id/start` | accounts, follows, feed and expiring previews: see [docs/accounts-spec.md](docs/accounts-spec.md). Demo accounts from the seed: `artist@demo.hm` / `fan@demo.hm`, password `demo1234` |
 | `GET` | `/api/tests/:id/listeners` | owner or `?key=`: followers who listened (by name), other listeners as counts |
 | `GET` | `/qr.svg?data=` | QR code as SVG, generated on our server (`lib/qr.js`, no outside service) |
+| | limits | 10 tests, 40 uploads and 5 sign-ups per hour per IP/account (`429`), 100 MB audio per test (`413`); env `LIMIT_*_PER_HOUR`, `MAX_TEST_MB`. Ready / viewer state / `/api/me` details in the spec |
 | `GET` | `/api/health` | `{ok:true}` for the host's health check |
 
 Pages: `/` create · `/t/:id` fan link · `/d/:id?key=…` private dashboard · `/live` create a show · `/c/:id` fan review of a show · `/cd/:id?key=…` show dashboard.
