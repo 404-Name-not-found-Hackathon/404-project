@@ -5,13 +5,14 @@
 <title>HypeMap Live — show dashboard</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/concert.css">
+<link rel="stylesheet" href="/nav.css">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 </head>
 <body>
+<header class="topnav hn" id="topnav"></header>
 <div class="wrap">
-  <header class="brand"><span class="dot"></span>HYPEMAP <span class="pill">LIVE</span> <span class="muted small" style="font-weight:400">· show dashboard</span></header>
   <h1 id="title">Loading…</h1>
   <p class="lead" id="sub"></p>
 
@@ -58,6 +59,8 @@
   </div>
   <p class="small muted">Updates every 5 seconds.</p>
 </div>
+<script src="/avatar.js"></script>
+<script src="/nav.js"></script>
 <script src="/concert-dashboard.js"></script>
 <script src="/chat.js" defer></script>
 </body>

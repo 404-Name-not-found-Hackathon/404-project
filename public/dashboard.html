@@ -13,11 +13,11 @@
 <link rel="stylesheet" href="/dash-live.css">
 <link rel="stylesheet" href="/verdict.css">
 <link rel="stylesheet" href="/charts.css">
+<link rel="stylesheet" href="/nav.css">
 </head>
 <body class="dash app">
+<header class="topnav hn" id="topnav"></header>
 <div class="wrap wide">
-  <header class="brand"><span class="dot"></span>HYPEMAP <a class="hdr-link" href="/studio">Studio</a>
-    <span class="live hidden" id="live"><i></i>LIVE</span></header>
   <p class="eyebrow" id="eyebrow">Artist dashboard · blind test</p>
   <h1 id="title">Loading…</h1>
   <p class="lead" id="sub"></p>
@@ -32,6 +32,7 @@
     <nav class="secnav" aria-label="Dashboard sections">
       <a href="#overview">Overview</a><a href="#versions">Versions</a><a href="#ratings">Ratings</a><a href="#comments">Comments</a>
       <span class="secnav-gap"></span>
+      <span class="live hidden" id="live"><i></i>LIVE</span>
       <button class="present-btn" id="presentBtn" type="button" aria-label="Present on a projector">▶<span class="pb-text"> Present</span></button>
     </nav>
 
@@ -127,6 +128,8 @@
 
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio"></audio>
+<script src="/avatar.js"></script>
+<script src="/nav.js"></script>
 <script src="/fx.js"></script>
 <script src="/dashboard.js"></script>
 <script src="/stats.js"></script>

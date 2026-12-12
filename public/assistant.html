@@ -7,16 +7,14 @@
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/studio.css">
 <link rel="stylesheet" href="/assistant.css">
+<link rel="stylesheet" href="/nav.css">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 </head>
 <body class="app">
+<header class="topnav hn" id="topnav"></header>
 <div class="wrap studio as">
-  <header class="st-top">
-    <a class="brand" href="/"><span class="dot"></span>HYPEMAP <span class="muted small st-sub">Studio · AI setup</span></a>
-    <nav class="st-nav"><a href="/studio">← Back to studio</a></nav>
-  </header>
 
   <section id="needLogin" class="hidden panel">
     <h2>Log in as an artist first</h2>
@@ -84,6 +82,8 @@
   </section>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<script src="/avatar.js"></script>
+<script src="/nav.js"></script>
 <script src="/sharecard.js"></script>
 <script src="/assistant.js"></script>
 <script src="/chat.js" defer></script>
