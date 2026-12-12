@@ -1,0 +1,36 @@
+/* The artist side (studio, dashboard) in the same look as the fan pages (fan.css):
+   glow at the top, eyebrow labels, gradient primary buttons, 16px cards.
+   Once #14 adds the shared design tokens to style.css, these values move there. */
+body.app {
+  background:
+    radial-gradient(120% 50% at 50% -10%, rgba(255, 77, 109, .14), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+.app h1, .app h2 { letter-spacing: -.02em; }
+.app .eyebrow { color: var(--accent); font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; margin: 0 0 10px; }
+.app .panel, .app .stat { border-radius: 16px; }
+
+/* primary actions: the same gradient button as the fan pages' .cta */
+.app button:not(.ghost):not(.pr-close):not([data-act="new"]):not(.icon-btn),
+.app .btn:not(.ghost), .app .primary {
+  background: linear-gradient(135deg, var(--love), #ff8a5c); color: #fff;
+  box-shadow: 0 8px 24px rgba(255, 77, 109, .28);
+  transition: transform 150ms cubic-bezier(.2, .8, .2, 1), box-shadow 150ms, opacity 150ms;
+}
+.app button:not(.ghost):not(.pr-close):active, .app .btn:not(.ghost):active { transform: scale(.97); }
+.app button:disabled { box-shadow: none; }
+.app [data-act="new"] { background: linear-gradient(135deg, var(--love), #ff8a5c); color: #fff; }
+.app .ghost { transition: background 150ms, border-color 150ms; }
+.app .ghost:hover { border-color: #3a3a48; background: rgba(255, 255, 255, .03); }
+.app button:focus-visible, .app a:focus-visible, .app input:focus-visible, .app select:focus-visible, .app textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; }
+.app input:focus, .app select:focus, .app textarea:focus { border-color: #4a4a5a; }
+
+@media (prefers-reduced-motion: reduce) { .app button, .app .btn { transition: none; } }
+
+/* file inputs: no bare browser "Choose File" button */
+.app input[type=file] { width: 100%; color: var(--muted); font-size: 14px; padding: 6px; border: 1px dashed var(--line); border-radius: 12px; background: #0f0f14; }
+.app input[type=file]::file-selector-button { font: inherit; font-weight: 700; color: var(--text); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 99px; padding: 10px 16px; margin-right: 12px; min-height: 44px; cursor: pointer; }
+.app input[type=file]::file-selector-button:hover { border-color: #3a3a48; }

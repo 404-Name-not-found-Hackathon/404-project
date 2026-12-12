@@ -4,10 +4,11 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HypeMap Studio</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/studio.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
 </head>
-<body>
+<body class="app">
 <div class="wrap studio">
   <header class="st-top">
     <a class="brand" href="/"><span class="dot"></span>HYPEMAP <span class="muted small st-sub">Studio</span></a>
@@ -19,6 +20,7 @@
 
   <!-- not logged in -->
   <section id="auth" class="hidden">
+    <p class="eyebrow">For artists</p>
     <h1>Your studio</h1>
     <p class="lead">Upload previews, choose who can hear them and for how long, and see what fans think.</p>
     <div class="st-auth">
@@ -42,6 +44,7 @@
 
   <!-- logged in as listener -->
   <section id="notArtist" class="hidden panel">
+    <p class="eyebrow">Studio</p>
     <h2>The studio is for artists</h2>
     <p class="muted">You're logged in as a listener. Your previews from the artists you follow are in your feed.</p>
     <p><a class="btn" href="/feed">Go to my feed →</a></p>
@@ -51,6 +54,7 @@
   <section id="app" class="hidden">
     <div class="st-head">
       <div>
+        <p class="eyebrow">Studio</p>
         <h1 id="hello">Your previews</h1>
         <p class="muted" id="summary"></p>
       </div>

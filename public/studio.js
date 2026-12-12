@@ -59,7 +59,7 @@ function limitLabel(p) {
 }
 
 function render() {
-  const live = previews.filter(p => !p.expired).length;
+  const live = previews.filter(p => p.ready && !p.expired).length;
   const listens = previews.reduce((a, p) => a + p.listens, 0);
   $('summary').textContent = previews.length
     ? `${previews.length} preview${previews.length === 1 ? '' : 's'} · ${live} live · ${listens} listens in total` : '';
@@ -73,11 +73,11 @@ function render() {
     const pct = p.maxListens ? Math.min(100, Math.round(100 * p.listens / p.maxListens)) : 0;
     const limitVal = p.maxListens == null ? '' : p.maxListens;
     return `
-    <article class="pv${p.expired ? ' expired' : ''}" data-id="${esc(p.id)}">
+    <article class="pv${!p.ready ? ' incomplete' : p.expired ? ' expired' : ''}" data-id="${esc(p.id)}">
       <div class="pv-head">
         <h3>${esc(p.title)}</h3>
         <div class="pv-badges">
-          ${p.expired ? '<span class="pill exp">Expired</span>' : '<span class="pill live">Live</span>'}
+          ${!p.ready ? '<span class="pill warn">Upload incomplete</span>' : p.expired ? '<span class="pill exp">Expired</span>' : '<span class="pill live">Live</span>'}
           ${p.visibility === 'followers' ? '<span class="pill fol">Followers only</span>' : '<span class="pill fol">Anyone with link</span>'}
         </div>
       </div>
@@ -85,8 +85,15 @@ function render() {
         ${p.maxListens ? `<div class="meter-bar"><div style="width:${pct}%"></div></div>` : ''}
         <div class="meter-text"><span>${limitLabel(p)}</span><span>${p.sessions} finished · ${p.versions} versions</span></div>
       </div>
+      ${!p.ready ? `<div class="pv-missing" role="group" aria-label="Finish the upload">
+        <p><b>Fans can’t see this preview yet.</b> ${(p.missing || []).length === 1 ? 'One version has' : `${(p.missing || []).length} versions have`} no audio, probably because the upload stopped. Add ${(p.missing || []).length === 1 ? 'it' : 'them'} to publish.</p>
+        ${(p.missing || []).map(i => `<label class="pv-file"><span>Version ${'ABC'[i]} · ${esc((p.versionLabels || [])[i] || '')}</span>
+          <input type="file" accept="audio/*" data-missing="${i}"></label>`).join('')}
+        <button type="button" class="primary" data-act="retry">Upload and publish</button>
+        <p class="small err" data-retry-msg role="alert"></p>
+      </div>` : ''}
       <div class="pv-actions">
-        <a class="btn" href="${esc(p.dashboardUrl)}">Dashboard →</a>
+        <a class="btn ghost" href="${esc(p.dashboardUrl)}">Dashboard →</a>
         <button type="button" class="ghost" data-act="copy">Copy fan link</button>
         <button type="button" class="ghost" data-act="edit" aria-expanded="false">Edit</button>
       </div>
@@ -110,6 +117,7 @@ $('list').addEventListener('click', async e => {
   if (el.dataset.act === 'new') return openCreate();
   const card = el.closest('.pv'); if (!card) return;
   const p = previews.find(x => x.id === card.dataset.id);
+  if (el.dataset.act === 'retry') return retryUpload(card, p, el);
   if (el.dataset.act === 'copy') {
     const link = `${location.origin}/t/${p.id}`;
     try { await navigator.clipboard.writeText(link); toast('Fan link copied'); } catch { prompt('Fan link', link); }
@@ -128,6 +136,24 @@ $('list').addEventListener('submit', async e => {
   if (!r.ok) return toast(r.data.error || 'Could not save');
   toast('Saved'); loadPreviews();
 });
+
+// Finish an interrupted upload: send only the versions that have no audio yet.
+async function retryUpload(card, p, btn) {
+  const msg = card.querySelector('[data-retry-msg]'), inputs = [...card.querySelectorAll('[data-missing]')];
+  if (inputs.some(i => !i.files[0])) return (msg.textContent = 'Choose an audio file for every missing version.');
+  const key = new URL(p.dashboardUrl, location.origin).searchParams.get('key');
+  btn.disabled = true; msg.textContent = '';
+  try {
+    for (const [n, inp] of inputs.entries()) {
+      btn.textContent = `Uploading ${n + 1}/${inputs.length}…`;
+      const f = inp.files[0], d = await audioDuration(f);
+      const up = await fetch(`/api/tests/${p.id}/versions/${inp.dataset.missing}/audio?key=${encodeURIComponent(key)}&duration=${d || ''}`,
+        { method: 'PUT', headers: { 'Content-Type': f.type || 'audio/mpeg' }, body: f });
+      if (!up.ok) throw new Error((await up.json().catch(() => ({}))).error || 'Upload failed');
+    }
+    toast('Preview published 🎉'); await loadPreviews();
+  } catch (err) { msg.textContent = err.message; btn.disabled = false; btn.textContent = 'Upload and publish'; }
+}
 
 // ---------- create ----------
 function renderVersionInputs() {
@@ -182,7 +208,10 @@ $('createForm').onsubmit = async e => {
     $('createForm').reset(); renderVersionInputs(); show('cCustom', false); show('createForm', false);
     toast('Preview published 🎉'); await loadPreviews();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  } catch (err) { msg(err.message || 'Something went wrong'); }
+  } catch (err) {
+    msg(`${err.message || 'Something went wrong'}. The preview is saved as “Upload incomplete”: finish it from the list.`);
+    loadPreviews();
+  }
   $('cGo').disabled = false; $('cGo').textContent = 'Publish preview';
 };
 

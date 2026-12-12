@@ -404,3 +404,15 @@ test('size cap for all versions of one test together', async () => {
   assert.strictEqual((await up(0, 700 * 1024)).status, 200, 'replacing a version does not count the old file');
   assert.strictEqual((await up(1, 200 * 1024)).status, 200);
 });
+
+test('studio list says which versions still need audio', async () => {
+  const art = await signup('artist', 'Half Uploader');
+  const r = await as(art.cookie, '/api/tests', 'POST', { title: 'Half', versionCount: 2 });
+  const t = await r.json();
+  await fetch(`${BASE}/api/tests/${t.id}/versions/0/audio?key=${t.adminKey}&duration=5`, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.alloc(64) });
+  let p = (await (await as(art.cookie, '/api/me/previews')).json()).find(x => x.id === t.id);
+  assert.strictEqual(p.ready, false); assert.deepStrictEqual(p.missing, [1]); assert.strictEqual(p.versionLabels.length, 2);
+  await fetch(`${BASE}/api/tests/${t.id}/versions/1/audio?key=${t.adminKey}&duration=5`, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.alloc(64) });
+  p = (await (await as(art.cookie, '/api/me/previews')).json()).find(x => x.id === t.id);
+  assert.strictEqual(p.ready, true); assert.deepStrictEqual(p.missing, []);
+});

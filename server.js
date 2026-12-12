@@ -523,8 +523,11 @@ async function handle(req, res) {
   if (req.method === 'GET' && p === '/api/me/previews') {
     if (!me) return send(res, 401, { error: 'Not logged in' });
     if (me.role !== 'artist') return send(res, 403, { error: 'Only artists have previews' });
+    // owner only: which versions still have no audio (studio shows "Upload incomplete" with a retry)
     const items = testsOwnedBy(me.id).map(t => ({ ...previewJson(t), dashboardUrl: `/d/${t.id}?key=${t.adminKey}`,
-      fanUrl: `/t/${t.id}`, sessions: (db.sessions[t.id] || []).length })).sort((a, b) => b.publishedAt - a.publishedAt);
+      fanUrl: `/t/${t.id}`, sessions: (db.sessions[t.id] || []).length,
+      versionLabels: t.versions.map(v => v.label), missing: t.versions.map((v, i) => (v.file ? null : i)).filter(i => i !== null) }))
+      .sort((a, b) => b.publishedAt - a.publishedAt);
     return send(res, 200, items);
   }
 
