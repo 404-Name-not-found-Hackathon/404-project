@@ -17,11 +17,13 @@ const { qrSvg } = require('./lib/qr');
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+const AVATAR_DIR = path.join(DATA_DIR, 'avatars'); // profile photos
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(AVATAR_DIR, { recursive: true });
 
 // ---------- tiny JSON "database" ----------
 let db = { tests: {}, sessions: {} };
@@ -85,7 +87,7 @@ const aiCache = new Map(); // testId -> { sessions, result }
 // ---------- helpers ----------
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript',
-  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
   '.webm': 'audio/webm', '.aac': 'audio/aac', '.flac': 'audio/flac',
 };
@@ -149,8 +151,17 @@ function currentUser(req) {
   if (s.expiresAt < Date.now()) { delete db.authSessions[token]; return null; }
   return db.users[s.userId] || null;
 }
+// Profile photo: PNG, JPEG or WebP only (never SVG, which could carry script), checked by its first bytes
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+const avatarUrl = u => (u && u.avatar ? `/avatars/${u.avatar}` : null);
+function imageType(buf) {
+  if (buf.length > 8 && buf.readUInt32BE(0) === 0x89504e47) return '.png';
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return '.jpg';
+  if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return '.webp';
+  return null;
+}
 function userJson(u, self = false) {
-  const j = { id: u.id, role: u.role, name: u.name, bio: u.bio || '' };
+  const j = { id: u.id, role: u.role, name: u.name, bio: u.bio || '', avatarUrl: avatarUrl(u) };
   if (self) j.email = u.email;
   return j;
 }
@@ -181,7 +192,7 @@ function myStatus(t, me) {
 const isReady = t => t.versions.length > 0 && t.versions.every(v => !!v.file);
 function previewJson(t) {
   const listens = listensOf(t), max = t.maxListens ?? null, owner = t.ownerId && db.users[t.ownerId];
-  return { id: t.id, title: t.title, artistId: t.ownerId || null, artistName: owner ? owner.name : t.artist,
+  return { id: t.id, title: t.title, artistId: t.ownerId || null, artistName: owner ? owner.name : t.artist, artistAvatar: avatarUrl(owner),
     versions: t.versions.length, listens, maxListens: max, listensLeft: max == null ? null : Math.max(0, max - listens),
     expired: isExpired(t), ready: isReady(t), visibility: t.visibility || 'link', publishedAt: t.publishedAt || t.createdAt,
     criteria: criteriaFor(t).map(c => c.key) };
@@ -671,6 +682,27 @@ async function handle(req, res) {
     res.setHeader('Set-Cookie', A.clearSessionCookie(isHttps(req)));
     return send(res, 200, { ok: true });
   }
+  // Profile photo. Body: the image itself (the page crops it to a square and shrinks it first).
+  if (p === '/api/me/avatar' && (req.method === 'PUT' || req.method === 'DELETE')) {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (req.method === 'PUT') {
+      if (!/^image\/(png|jpeg|webp)$/.test((req.headers['content-type'] || '').split(';')[0].trim()))
+        return send(res, 415, { error: 'Upload a PNG, JPEG or WebP image' });
+      if (overLimit('uploads', req, me)) return tooMany(res, 'uploads');
+      const buf = await readBody(req, MAX_AVATAR_BYTES);
+      const ext = imageType(buf);
+      if (!ext) return send(res, 415, { error: 'That file is not a PNG, JPEG or WebP image' });
+      const file = `${me.id}_${newId(4)}${ext}`;
+      fs.writeFileSync(path.join(AVATAR_DIR, file), buf);
+      if (me.avatar) fs.rm(path.join(AVATAR_DIR, me.avatar), () => {});
+      me.avatar = file;
+    } else {
+      if (me.avatar) fs.rm(path.join(AVATAR_DIR, me.avatar), () => {});
+      delete me.avatar;
+    }
+    save();
+    return send(res, 200, { user: userJson(me, true) });
+  }
   if (p === '/api/me' && (req.method === 'GET' || req.method === 'PATCH')) {
     if (!me && req.method === 'GET') return send(res, 200, { user: null }); // logged out is a normal state, not an error
     if (!me) return send(res, 401, { error: 'Not logged in' });
@@ -741,7 +773,7 @@ async function handle(req, res) {
     for (const l of listens) {
       const u = l.fanKey.startsWith('u:') && db.users[l.fanKey.slice(2)];
       if (!u) { anonymous++; continue; }
-      if (t.ownerId && follows(u.id, t.ownerId)) followers.push({ id: u.id, name: u.name, at: l.at });
+      if (t.ownerId && follows(u.id, t.ownerId)) followers.push({ id: u.id, name: u.name, avatarUrl: avatarUrl(u), at: l.at });
       else otherAccounts++;
     }
     followers.sort((a, b) => b.at - a.at);
@@ -995,6 +1027,12 @@ async function handle(req, res) {
     return;
   }
 
+  // Profile photos: the name changes with every upload, so browsers may keep them for a long time
+  if (req.method === 'GET' && (m = /^\/avatars\/([\w-]+\.(?:png|jpg|webp))$/.exec(p))) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return serveFile(req, res, path.join(AVATAR_DIR, m[1]));
+  }
   if (req.method === 'GET' && (m = /^\/audio\/([\w.-]+)$/.exec(p))) {
     const t = testForFile(m[1]);
     if (t && t.ownerId && !(me && me.id === t.ownerId)) {

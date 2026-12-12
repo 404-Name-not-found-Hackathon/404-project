@@ -88,6 +88,12 @@ textarea { resize: vertical; }
 .vrow .vstat.s-redeemed { color: #6ee7b7; }
 @media (min-width: 700px) { .vrow { grid-template-columns: minmax(0, 1fr) 110px 200px; } .vrow .vstat { grid-column: auto; text-align: right; } }
 
+/* profile photo in the Profile panel */
+.st-photo { display: flex; gap: 16px; align-items: center; margin: 14px 0 6px; }
+.st-photo > div { display: grid; gap: 4px; }
+.st-photo-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.st-photo-btns button { min-height: 44px; padding: 0 16px; font-size: 14px; }
+
 /* "What fans rate" chips (create form + edit panel) */
 .st-hint { margin: 8px 0 0; }
 .pv-crit { margin-top: 12px; }

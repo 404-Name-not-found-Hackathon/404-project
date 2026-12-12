@@ -26,6 +26,8 @@ async function boot() {
   $('profileLink').href = `/a/${me.id}`;
   $('hello').textContent = `${me.name}’s previews`;
   $('pName').value = me.name; $('pBio').value = me.bio || '';
+  showPhoto();
+  openProfileFromHash();
   show('app');
   document.dispatchEvent(new CustomEvent('hm:me', { detail: me }));
   if (new URLSearchParams(location.search).get('new')) openCreate();
@@ -224,6 +226,26 @@ $('createForm').onsubmit = async e => {
 const CRIT_CHOICES = [['hook', '🪝 Hook'], ['vocals', '🎤 Vocals'], ['production', '🎛️ Production'], ['vibe', '✨ Vibe']];
 
 // ---------- profile ----------
+// /studio#profile (the photo in the top nav) opens the Profile panel
+function openProfileFromHash() {
+  if (location.hash !== '#profile') return;
+  $('profile').open = true;
+  setTimeout(() => $('profile').scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+}
+addEventListener('hashchange', openProfileFromHash);
+function showPhoto() {
+  $('pAvatar').innerHTML = HMAvatar.html(me, 'huge');
+  $('pAvBtn').textContent = me.avatarUrl ? 'Change photo' : 'Upload photo';
+  $('pAvDel').classList.toggle('hidden', !me.avatarUrl);
+}
+async function changePhoto(fn) {
+  $('pAvBtn').disabled = true;
+  try { const u = await fn(); if (u) { me = u; showPhoto(); toast(u.avatarUrl ? 'Photo saved' : 'Photo removed'); } }
+  catch (e) { toast(e.message); }
+  $('pAvBtn').disabled = false;
+}
+$('pAvBtn').onclick = () => changePhoto(HMAvatar.choose);
+$('pAvDel').onclick = () => changePhoto(HMAvatar.remove);
 $('profileForm').onsubmit = async e => {
   e.preventDefault();
   const r = await api('/api/me', { method: 'PATCH', body: JSON.stringify({ name: $('pName').value, bio: $('pBio').value }) });

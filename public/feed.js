@@ -2,14 +2,30 @@
 (() => {
   const $ = id => document.getElementById(id);
   const { esc, api, toast } = HM;
-  const initial = n => esc((n || '?').trim().charAt(0).toUpperCase());
 
   HM.ready.then(me => {
     if (!me) return (location.href = `/login?next=${encodeURIComponent('/feed')}`);
     if (me.role === 'artist') return (location.href = '/studio');
     $('hello').textContent = `Hi ${me.name.split(' ')[0]}, here’s what’s new`;
-    loadFeed(); search('');
+    showMe(me); loadFeed(); search('');
   });
+
+  // your own photo: artists see it next to your name in "followers who listened"
+  function showMe(me) {
+    $('me').classList.remove('hidden');
+    $('meAv').innerHTML = HMAvatar.html(me, 'big');
+    $('meAvBtn').textContent = me.avatarUrl ? 'Change photo' : 'Add a profile photo';
+    $('meAvDel').classList.toggle('hidden', !me.avatarUrl);
+    HM.render(me);
+  }
+  async function changePhoto(fn) {
+    const btn = $('meAvBtn'); btn.disabled = true;
+    try { const u = await fn(); if (u) { showMe(u); toast(u.avatarUrl ? 'Photo saved' : 'Photo removed'); } }
+    catch (e) { toast(e.message); }
+    btn.disabled = false;
+  }
+  $('meAvBtn').onclick = () => changePhoto(HMAvatar.choose);
+  $('meAvDel').onclick = () => changePhoto(HMAvatar.remove);
 
   async function loadFeed() {
     const r = await api('/api/feed');
@@ -28,7 +44,7 @@
         : p.expired ? '' : '<span class="chip">New for you</span>';
       const fol = p.visibility === 'followers' ? '<span class="chip">Followers only</span>' : '';
       return `<a class="pcard${!open ? ' expired' : ''}${done ? ' reviewed' : ''}" href="/t/${esc(p.id)}" ${!open ? 'aria-disabled="true"' : ''}>
-        <div><h3>“${esc(p.title)}”</h3><span class="by">${esc(p.artistName)} · ${p.versions} versions</span></div>
+        <div><h3>“${esc(p.title)}”</h3><span class="by">${HMAvatar.html({ name: p.artistName, avatarUrl: p.artistAvatar }, 'xs')}${esc(p.artistName)} · ${p.versions} versions</span></div>
         <span class="go">${done ? 'See results →' : p.expired ? 'Locked' : p.mine === 'started' ? 'Finish →' : 'Listen →'}</span>
         <div class="badges">${tag}${done ? '' : left}${fol}</div></a>`;
     }).join('');
@@ -41,7 +57,7 @@
     const r = await api(`/api/artists?q=${encodeURIComponent(q)}`);
     if (!r.ok) return;
     $('artists').innerHTML = r.data.length ? r.data.map(a => `
-      <div class="arow"><span class="avatar" aria-hidden="true">${initial(a.name)}</span>
+      <div class="arow">${HMAvatar.html(a)}
         <div><a href="/a/${esc(a.id)}">${esc(a.name)}</a><small>${a.followers} follower${a.followers === 1 ? '' : 's'} · ${a.previews} preview${a.previews === 1 ? '' : 's'}</small></div>
         <button type="button" class="follow" data-id="${esc(a.id)}" data-name="${esc(a.name)}">Follow</button></div>`).join('')
       : `<p class="muted">No artists called “${esc(q)}” yet.</p>`;

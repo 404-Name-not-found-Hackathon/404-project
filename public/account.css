@@ -50,9 +50,7 @@ a.pcard:active { transform: scale(.99); }
 .search label { margin: 0 0 6px; }
 .arow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
-.avatar { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 18px; color: #0b0b0f;
-  background: linear-gradient(135deg, var(--accent), var(--love)); }
-.avatar.big { width: 84px; height: 84px; font-size: 34px; }
+/* .avatar lives in style.css (shared with studio and dashboard) */
 .arow a { color: var(--text); font-weight: 700; text-decoration: none; }
 .arow small { display: block; color: var(--muted); font-size: 13px; }
 .follow { min-height: 44px; padding: 0 18px; font-size: 14px; }
@@ -89,6 +87,15 @@ html.modal-open { overflow: hidden; }
 @keyframes authOut { to { opacity: 0; transform: translateY(10px) scale(.97); } }
 @keyframes authFade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .auth-modal[open], .auth-modal.closing, .auth-modal::backdrop, .auth-modal.closing::backdrop { animation: none; } }
+
+/* nav: your own photo next to the links */
+.nav-me { display: inline-flex; border-radius: 50%; min-height: 44px; align-items: center; }
+.nav-me:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* feed: "your photo" row under the greeting */
+.me-row { display: flex; align-items: center; gap: 14px; margin: -8px 0 22px; }
+.me-row .small-btn { min-height: 44px; padding: 0 16px; font-size: 14px; }
+/* feed cards: the artist's photo beside the name */
+.pcard .by { display: inline-flex; align-items: center; gap: 8px; }
 
 /* a preview you already reviewed: green edge + tick, so it stands apart from the new ones */
 .pcard.reviewed { border-color: rgba(52, 211, 153, .35); background: linear-gradient(90deg, rgba(52, 211, 153, .07), transparent 55%), var(--panel); }

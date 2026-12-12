@@ -145,7 +145,8 @@ async function main() {
   }
   const mine = await call('/api/me/previews', 'GET', undefined, artists.nora.cookie);
   if (mine.ok && Array.isArray(mine.data) && mine.data.length) {
-    console.log('Showcase data is already there (Nora Vey has previews). Nothing to do.');
+    console.log('Showcase data is already there (Nora Vey has previews). Checking profile photos only.');
+    await require('./seed-avatars').main(); // deploys seeded before photos existed get them now
     return;
   }
 
@@ -250,6 +251,7 @@ async function main() {
     }
   }
   console.log(`Rewards  2 offers, ${claimed} tickets claimed`);
+  await require('./seed-avatars').main();
 
   console.log(`\nDone in ${Math.round((Date.now() - t0) / 1000)} s. Dashboards (artist view):`);
   console.log(links.join('\n'));

@@ -99,6 +99,7 @@ async function main() {
   const have = (await (await json('/api/me/points', 'GET', undefined, fan)).json()).balance || 0; // re-running the seed tops up to 85
   const pts = have >= 85 ? { balance: have } : await (await json('/api/dev/points', 'POST', { email: 'fan@demo.hm', points: 85 - have, note: 'Earlier reviews' })).json();
   if (pts.balance != null) console.log(`Rewards:           fan@demo.hm has ${pts.balance} points; "Free ticket: Demo Artist @ Control Club" costs 100 (${BASE}/rewards)`);
+  await require('./seed-avatars').main({ only: ['artist@demo.hm', 'fan@demo.hm'] });
   console.log('Demo accounts (password demo1234): artist@demo.hm (artist) · fan@demo.hm (listener, follows Demo Artist)');
 }
 
