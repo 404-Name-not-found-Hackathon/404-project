@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="theme-color" content="#0b0b0f">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HypeMap — page not found</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/account.css">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<style>
+  .nf { max-width: 520px; margin: 0 auto; padding: 12vh 0 6vh; text-align: center; }
+  .nf .bars { display: flex; justify-content: center; align-items: flex-end; gap: 8px; height: 64px; margin-bottom: 22px; }
+  .nf .bars i { width: 12px; border-radius: 6px; background: var(--line); }
+  .nf .bars i:nth-child(1) { height: 30%; } .nf .bars i:nth-child(2) { height: 55%; } .nf .bars i:nth-child(3) { height: 20%; background: var(--drop); } .nf .bars i:nth-child(4) { height: 40%; }
+  .nf h1 { font-size: clamp(30px, 7vw, 42px); margin: 0 0 10px; }
+  .nf .acts { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+  .nf .acts .btn { min-height: 48px; padding: 0 22px; }
+</style>
+</head>
+<body class="app">
+<div class="wrap">
+  <header class="topnav" id="topnav"></header>
+  <main class="nf">
+    <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <p class="eyebrow">404</p>
+    <h1>This page dropped off</h1>
+    <p class="lead">The link may be wrong or out of date. Private dashboard links need their full <code style="white-space:nowrap">?key=…</code>.</p>
+    <div class="acts"><a class="btn" href="/" id="nfHome">Go to HypeMap</a><a class="btn ghost" href="/feed" id="nfFeed">My feed</a></div>
+  </main>
+</div>
+<script src="/avatar.js"></script>
+<script src="/nav.js"></script>
+<script>
+  // logged-in artists go to their studio; logged-out visitors don't need the feed button
+  HM.ready.then(me => {
+    if (!me) document.getElementById('nfFeed').remove();
+    else if (me.role === 'artist') { const b = document.getElementById('nfFeed'); b.href = '/studio'; b.textContent = 'My studio'; }
+  });
+</script>
+</body>
+</html>

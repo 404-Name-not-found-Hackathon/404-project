@@ -11,9 +11,26 @@ Independent artists release music blind: no label data, no focus groups. HypeMap
 - the **best 15-second clip** for TikTok / Reels
 - **drop zones**: the parts to cut or rework
 
-## What's new: ratings, comments, statistics and live shows
+## Everything in v2 (final HACKSTAGE release)
 
-- **Rate on criteria**: after each version, fans rate Hook, Vocals, Production and Vibe from 1 to 5.
+**For artists**
+- **Studio**: upload 2–3 versions (drag & drop), choose who can listen (anyone with the link or followers only), make a preview expire after N listens, and pick **what fans rate** (Hook / Vocals / Production / Vibe, or nothing).
+- **Profile**: photo, bio and up to 3 **genres**, which bring you to fans who like them.
+- **HypeMap AI**: an assistant on every page that explains your stats and sets things up from one sentence ("test Glass Heart, 3 versions, followers only") with a plan you approve.
+- **Free tickets for loyal fans**: offer guest-list spots for your next show; fans claim them with points, or you give one by hand to your top fans.
+
+**For fans**
+- **Accounts** with a photo, a **feed** of the artists you follow, **"Artists you might like"** by genre, and ✓ Reviewed / ▶ Not finished on every preview.
+- **Blind test**: tap 🔥 / 💤, Skip a version you're bored of, comment a second, rate, rank, then see which version was which.
+- **Points for real reviews** (scaled by quality, never by opinion): "+20 points" after a review, progress to the nearest free ticket, and **Claim** right there.
+
+**Under the hood**: zero dependencies, gzip + cache validation for venue Wi-Fi, a friendly 404, basic security headers, 90 tests in CI.
+
+Demo data: `npm run seed:showcase` (5 artists, 160 fans, concerts, tickets; all simulated).
+
+## Ratings, comments, statistics and live shows
+
+- **Rate on criteria**: after each version, fans rate the criteria the artist chose (Hook, Vocals, Production, Vibe; default Hook + Vibe) from 1 to 5.
 - **Comment a second**: 💬 pins a tag ("🪝 Hook", "🐌 Too long"…) and/or a short comment to the exact second.
 - **Results for the fan**: after voting, fans see which version was which, how everyone voted and their listener type.
 - **Statistics for the artist** (`lib/stats.js`, `lib/analysis.js`): each fan's ratings are standardised (z-score per fan, so harsh and generous fans count equally), means with 95% t-intervals, Welch t-test between the best and runner-up version on every criterion, χ² test on the vote split, Wilson intervals for vote shares, Bayesian average for rankings, lexicon sentiment (EN + RO) on comments.
@@ -31,6 +48,16 @@ npm test             # unit tests (aggregation + AI notes)
 ```
 
 **AI producer notes:** set `ANTHROPIC_API_KEY` (optional `ANTHROPIC_MODEL`) before `npm start` and the dashboard asks Claude for 3 concrete recommendations. Without a key it falls back to rule-based notes, so the demo never breaks.
+
+**Environment variables** (all optional; set them in Railway → Variables, never in the repo):
+
+| Variable | What it does without it |
+|---|---|
+| `ANTHROPIC_API_KEY` | Dashboard producer notes come from rules ("auto") instead of Claude ("by Claude") |
+| `DEEPSEEK_API_KEY` | HypeMap AI (chat + setup assistant) answers from rules and simple plans |
+| `SEED_SHOWCASE=1` | No demo artists/fans are created on start |
+| `DATA_DIR` | Data goes to `./data` (the Dockerfile uses `/data`, mount a volume there) |
+| `LIMIT_TESTS_PER_HOUR`, `LIMIT_UPLOADS_PER_HOUR`, `LIMIT_SIGNUPS_PER_HOUR` | Defaults 10 / 40 / 5 per IP or account |
 
 ## How it's built
 

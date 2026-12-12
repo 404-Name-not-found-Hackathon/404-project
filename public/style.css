@@ -199,3 +199,22 @@ canvas.chart { width: 100%; height: 200px; display: block; cursor: pointer; }
 .avatar.huge { width: 96px; height: 96px; font-size: 38px; }
 .avatar.sm { width: 32px; height: 32px; font-size: 14px; }
 .avatar.xs { width: 22px; height: 22px; font-size: 11px; }
+
+/* Points after a review (points.js): "+N", progress to a free ticket, claim */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pts-box { margin: 18px auto 6px; max-width: 440px; text-align: left; }
+.pts-card { padding: 18px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); display: grid; gap: 10px; }
+.pts-card.won { border-color: rgba(255, 209, 102, .45); background: linear-gradient(135deg, rgba(255, 209, 102, .10), rgba(255, 77, 109, .06)), var(--panel); }
+.pts-top { display: flex; align-items: center; gap: 14px; }
+.pts-top b { display: block; font-size: 17px; }
+.pts-top small { display: block; color: var(--muted); font-size: 14px; }
+.pts-big { font-size: 40px; font-weight: 900; color: var(--accent); letter-spacing: -.02em; min-width: 72px; font-variant-numeric: tabular-nums; }
+.pts-em { font-size: 32px; }
+.pts-bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.pts-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--love)); transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+.pts-next { margin: 0; color: var(--muted); font-size: 14px; }
+.pts-next b { color: var(--text); }
+.pts-link { justify-self: start; font-weight: 700; font-size: 15px; min-height: 44px; display: inline-flex; align-items: center; }
+.pts-btn { justify-content: center; min-height: 48px; }
+.tk-claim { margin-top: 10px; width: 100%; justify-content: center; min-height: 52px; }
+@media (prefers-reduced-motion: reduce) { .pts-bar i { transition: none; } }

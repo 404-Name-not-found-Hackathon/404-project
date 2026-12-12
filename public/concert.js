@@ -128,6 +128,7 @@ $('send').onclick = async () => {
   if (!r || !r.ok) { $('msg').textContent = res.error || 'Could not send. Check your connection and try again.'; $('send').disabled = false; $('send').textContent = 'Try again'; return; }
   try { localStorage.setItem(`hm_gig_${concertId}`, '1'); } catch {}
   screen('thanks');
+  HMPoints.show($('ptsBox'), res.points); // "+N points" and the way to a free ticket
   if (res.fanNumber) { $('rank').innerHTML = `You're reviewer <b>#${res.fanNumber}</b> of this show`; $('rank').classList.remove('hidden'); }
   const best = Object.entries(songs).sort((a, b) => b[1].score - a[1].score)[0];
   prepareCard(res.fanNumber, best ? show.setlist[best[0]] : null);

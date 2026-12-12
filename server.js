@@ -3,6 +3,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const crypto = require('crypto');
 const { aggregate } = require('./lib/aggregate');
 const { producerNotes } = require('./lib/ai');
@@ -465,7 +466,7 @@ function publicTest(t, viewer = {}) {
 const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function servePageWithPreview(req, res, file, p) {
   fs.readFile(file, 'utf8', (err, html) => {
-    if (err) { res.writeHead(404); return res.end('Not found'); }
+    if (err) return notFound(req, res);
     const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim().replace(/[^\w.:-]/g, '');
     let title = 'HypeMap: hear it before anyone else', desc = 'Unreleased tracks, blind tests, and the moments fans love.';
@@ -480,16 +481,45 @@ function servePageWithPreview(req, res, file, p) {
     }
     const out = html.replaceAll('__ORIGIN__', `${proto}://${host}`).replaceAll('__OG_TITLE__', escHtml(title)).replaceAll('__OG_DESC__', escHtml(desc))
       .replaceAll('__OG_URL__', `${proto}://${host}${p}`);
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-    res.end(out);
+    sendBody(req, res, 200, 'text/html; charset=utf-8', out, { 'Cache-Control': 'no-cache' });
   });
 }
 
 // Serves a file with HTTP Range support (needed for seeking audio, esp. Safari).
+// ---------- static files: gzip, cache validation, HEAD, a friendly 404 ----------
+// Text files are gzipped once and kept in memory (keyed by path + mtime): about 3x smaller on venue Wi-Fi.
+// Every file gets an ETag, so a reload costs a tiny 304 instead of the whole file. HEAD answers like GET without a body.
+const GZIP_TYPES = /^(text\/|application\/(javascript|json)|image\/svg)/;
+const gzCache = new Map();
+const wantsGzip = req => /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+function gzipped(key, buf) {
+  let hit = gzCache.get(key);
+  if (!hit) { hit = zlib.gzipSync(buf, { level: 9 }); if (gzCache.size > 200) gzCache.clear(); gzCache.set(key, hit); }
+  return hit;
+}
+// Sends a body we already have (pages with link previews): gzip when it helps, nothing after the headers for HEAD
+function sendBody(req, res, status, type, body, headers = {}) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+  const zip = buf.length > 1024 && GZIP_TYPES.test(type) && wantsGzip(req);
+  const out = zip ? zlib.gzipSync(buf) : buf;
+  res.writeHead(status, { 'Content-Type': type, 'Content-Length': out.length, ...(zip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}), ...headers });
+  res.end(req.method === 'HEAD' ? undefined : out);
+}
+// Unknown page in a browser: our own 404 page (with a way back) instead of a bare "Not found"
+function notFound(req, res) {
+  if (/text\/html/.test(String(req.headers.accept || ''))) {
+    return fs.readFile(path.join(PUBLIC_DIR, '404.html'), (err, html) => err
+      ? (res.writeHead(404), res.end('Not found'))
+      : sendBody(req, res, 404, 'text/html; charset=utf-8', html, { 'Cache-Control': 'no-cache' }));
+  }
+  res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found');
+}
 function serveFile(req, res, file) {
   fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
+    if (err || !st.isFile()) return notFound(req, res);
     const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const cache = res.getHeader('Cache-Control') ? {} : { 'Cache-Control': 'no-cache' }; // avatars set their own (immutable)
     const range = req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
     if (range) {
       let start = range[1] ? parseInt(range[1], 10) : st.size - parseInt(range[2], 10);
@@ -497,18 +527,32 @@ function serveFile(req, res, file) {
       if (isNaN(start) || start < 0) start = 0;
       end = Math.min(end, st.size - 1);
       if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
-      res.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes',
+      res.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes', ETag: etag,
         'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
-      fs.createReadStream(file, { start, end }).pipe(res);
-    } else {
-      res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': st.size });
-      fs.createReadStream(file).pipe(res);
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(file, { start, end }).pipe(res);
     }
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, ...cache }); return res.end(); }
+    if (GZIP_TYPES.test(type) && wantsGzip(req) && st.size > 1024 && st.size < 5 * 1024 * 1024) {
+      return fs.readFile(file, (e, buf) => {
+        if (e) return notFound(req, res);
+        const gz = gzipped(`${file}:${st.mtimeMs}`, buf);
+        res.writeHead(200, { 'Content-Type': type, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', 'Content-Length': gz.length, ETag: etag, ...cache });
+        res.end(req.method === 'HEAD' ? undefined : gz);
+      });
+    }
+    res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': st.size, ETag: etag, ...cache });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(file).pipe(res);
   });
 }
 
 // ---------- routes ----------
 async function handle(req, res) {
+  // Basic hardening for every response: no MIME sniffing, no framing by other sites, no full URLs (private keys) in Referer
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   const url = new URL(req.url, 'http://localhost');
   const me = currentUser(req);
   const p = url.pathname;
@@ -1152,8 +1196,8 @@ async function handle(req, res) {
     return serveFile(req, res, path.join(UPLOAD_DIR, m[1]));
   }
 
-  // Pretty routes -> static pages
-  if (req.method === 'GET') {
+  // Pretty routes -> static pages (HEAD too: some link-preview bots and uptime checks use it)
+  if (req.method === 'GET' || req.method === 'HEAD') {
     let rel = p === '/' ? '/index.html' : p;
     if (/^\/t\/[\w-]+$/.test(p)) rel = '/listen.html';
     if (/^\/d\/[\w-]+$/.test(p)) rel = '/dashboard.html';
