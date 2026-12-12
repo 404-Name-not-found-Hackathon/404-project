@@ -41,9 +41,14 @@ review.userId              // on concert reviews, like test sessions already hav
 | `PATCH` | `/api/rewards/:id` | owner | `{stock?, active?, cost?}` |
 | `GET` | `/api/me/rewards` | artist | my rewards with `claimed`, `redeemed` and the list of vouchers (listener name, status, time) |
 | `POST` | `/api/rewards/:id/claim` | listener | → `201 {voucher, qr: '/qr.svg?data=…', balance}`; `402` not enough points, `410` out of stock or expired, `409` already has a voucher for this reward |
+| `GET` | `/api/me/concerts` | artist | my shows for the offer form: `[{id, artist, venue, date, reviews, dashboardUrl}]` |
 | `GET` | `/api/me/vouchers` | listener | `[{code, status, reward, issuedAt, redeemedAt}]` |
 | `POST` | `/api/vouchers/:code/redeem` | reward owner | → `{ok, voucher, listenerName}`; `409` already used (with `redeemedAt`), `404` unknown or not your reward |
 | `POST` | `/api/vouchers/:code/cancel` | listener (before use) | points refunded (`refund` entry), stock back |
+
+The voucher QR encodes **`<origin>/check?code=<CODE>`**, so the artist can scan it with the phone's normal camera app and land on the door page with the code filled in.
+
+`GET /api/concerts/:id/results` gains `reviewsFromAccounts` (reviews with a `userId`), for the concert dashboard.
 
 Session (`POST /api/tests/:id/sessions`) and concert review answers gain `points: {earned, reason, balance}` so the fan page can celebrate.
 
