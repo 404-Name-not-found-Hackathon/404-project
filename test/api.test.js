@@ -345,6 +345,8 @@ test('show code check: right, wrong, and limited guesses', async () => {
   assert.strictEqual((await fetch(`${BASE}/api/concerts/${c.id}/reviews`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h },
     body: JSON.stringify({ code: c.code, fanId: 'gig-guesser-01', songs: { 0: { score: 5 } } }) })).status, 429);
   assert.strictEqual((await check(c.code)).status, 200, 'other clients unaffected');
+});
+
 // ---------- #25 backend fixes ----------
 test('half-uploaded previews stay hidden and cannot start', async () => {
   const art = await signup('artist'), fan = await signup('listener');
