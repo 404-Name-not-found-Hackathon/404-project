@@ -637,12 +637,13 @@ async function chat(cookie, messages) {
   const r = await as(cookie, '/api/assistant/chat', 'POST', { messages });
   if (r.status !== 200) return { status: r.status };
   const events = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
-  return { status: 200, events, text: events.filter(e => e.t === 'delta').map(e => e.text).join(''), plan: (events.find(e => e.t === 'plan') || {}).plan, done: events.find(e => e.t === 'done') };
+  return { status: 200, events, text: events.filter(e => e.t === 'delta').map(e => e.text).join(''), plan: (events.find(e => e.t === 'plan') || {}).plan,
+    next: (events.find(e => e.t === 'next') || {}).items, done: events.find(e => e.t === 'done') };
 }
 
-test('chat: streams markdown, plan block hidden and turned into a draft plan, artists only', async () => {
-  const art = await signup('artist', 'Chat Artist'), fan = await signup('listener');
-  assert.strictEqual((await as(fan.cookie, '/api/assistant/chat', 'POST', { messages: [{ role: 'user', content: 'hi' }] })).status, 403);
+test('chat: streams markdown, plan + next blocks hidden, plan becomes a draft', async () => {
+  const art = await signup('artist', 'Chat Artist');
+
   assert.strictEqual((await as(art.cookie, '/api/assistant/chat', 'POST', { messages: [] })).status, 400);
   assert.strictEqual((await as(art.cookie, '/api/assistant/chat', 'POST', { messages: [{ role: 'assistant', content: 'x' }] })).status, 400, 'must end with the artist');
 
@@ -653,10 +654,11 @@ test('chat: streams markdown, plan block hidden and turned into a draft plan, ar
 
   mockChat = 'Here is my proposal: **3 versions, followers only**.\n\n```plan\n' + JSON.stringify({ summary: 's', actions: [
     { type: 'create_preview', ref: 'p1', title: 'Ultima tura', versions: 3, labels: ['A', 'B', 'C'], visibility: 'followers', maxListens: 99999 },
-    { type: 'delete_everything' }] }) + '\n```';
+    { type: 'delete_everything' }] }) + '\n```\n```next\n["Add a ticket?", "Make it 500 listens"]\n```';
   const s = await chat(art.cookie, [{ role: 'user', content: 'set up Ultima tura, 3 versions, followers only' }]);
   assert.strictEqual(s.text, 'Here is my proposal: **3 versions, followers only**.', 'the JSON never reaches the artist');
   assert.ok(s.plan && s.plan.id); assert.strictEqual(s.plan.status, 'draft');
+  assert.deepStrictEqual(s.next, ['Add a ticket?', 'Make it 500 listens'], 'follow-up chips');
   assert.strictEqual(s.plan.actions.length, 1, 'unknown actions dropped'); assert.strictEqual(s.plan.actions[0].maxListens, 10000, 'clamped');
   assert.strictEqual((await (await as(art.cookie, '/api/me/previews')).json()).length, 0, 'nothing created before Apply');
   const ap = await (await as(art.cookie, `/api/assistant/plans/${s.plan.id}/apply`, 'POST', {})).json();
@@ -672,4 +674,28 @@ test('chat: falls back to a rules answer (and plan) when DeepSeek is down', asyn
   mockFail = false;
   assert.strictEqual(a.done.source, 'rules'); assert.ok(a.plan); assert.strictEqual(a.plan.actions[0].title, 'Glass Heart'); assert.strictEqual(a.plan.actions[0].visibility, 'followers');
   assert.ok(/Punctele/.test(b.text)); assert.strictEqual(b.plan, undefined);
+});
+
+test('chat: fans and guests get answers with their own context, never a plan', async () => {
+  const art = await signup('artist', 'Mira Test'), fan = await signup('listener', 'Fan Test');
+  await as(fan.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
+  mockChat = 'You have **0 points**.\n\n```plan\n{"actions":[{"type":"create_preview","title":"x","versions":2}]}\n```';
+  const f = await chat(fan.cookie, [{ role: 'user', content: 'how many points do I have?' }]);
+  assert.strictEqual(f.done.mode, 'fan'); assert.strictEqual(f.plan, undefined, 'fans never get plans');
+  assert.ok(mockLast.messages[0].content.includes('Fan: Fan Test. Points: 0'));
+  assert.ok(!mockLast.messages[0].content.includes('"type":"create_preview"'), 'no plan instructions for fans');
+  const g = await chat(null, [{ role: 'user', content: 'what is this?' }]);
+  assert.strictEqual(g.done.mode, 'guest'); assert.ok(mockLast.messages[0].content.includes('Not logged in'));
+});
+
+test('chat: artist context has real stats and the page they are on', async () => {
+  const art = await signup('artist', 'Stats Artist');
+  const t = await (await as(art.cookie, '/api/tests', 'POST', { title: 'Neon', versionCount: 2, labels: ['Club', 'Radio'] })).json();
+  mockChat = 'ok';
+  await chat(art.cookie, [{ role: 'user', content: 'how is it going?' }]).then(() => {});
+  const r = await as(art.cookie, '/api/assistant/chat', 'POST', { messages: [{ role: 'user', content: 'explain' }], page: `/d/${t.id}` });
+  await r.text();
+  const sys = mockLast.messages[0].content;
+  assert.ok(sys.includes('Preview "Neon"') && sys.includes(`id ${t.id}`)); assert.ok(sys.includes('AUDIO NOT UPLOADED YET'));
+  assert.ok(sys.includes(`looking at the dashboard of "Neon"`));
 });
