@@ -7,7 +7,7 @@
     if (!me) return (location.href = `/login?next=${encodeURIComponent('/feed')}`);
     if (me.role === 'artist') return (location.href = '/studio');
     $('hello').textContent = `Hi ${me.name.split(' ')[0]}, here’s what’s new`;
-    showMe(me); loadFeed(); search(''); initGenres(me);
+    showMe(me); loadFeed(); loadTickets(); search(''); initGenres(me);
   });
 
   // your own photo: artists see it next to your name in "followers who listened"
@@ -49,6 +49,25 @@
         <div class="badges">${tag}${done ? '' : left}${fol}</div></a>`;
     }).join('');
   }
+
+  // tickets: given by the artist or claimed with points; the fan's name is on the artist's guest list
+  async function loadTickets() {
+    const [v, pts] = await Promise.all([api('/api/me/vouchers'), api('/api/me/points')]);
+    const list = v.ok ? v.data.filter(x => x.status !== 'cancelled') : [];
+    const next = pts.ok && pts.data.next;
+    $('tickets').classList.remove('hidden');
+    $('tkList').innerHTML = (list.length ? list.map(x => {
+      const r = x.reward || {}, show = r.concert ? [r.concert.venue, r.concert.date].filter(Boolean).join(' · ') : 'Any show';
+      return `<div class="ticket"><div class="tk-stub" aria-hidden="true">🎟️</div>
+        <div class="tk-main"><b>${esc(r.title || 'Free ticket')}</b><span>${esc(r.artistName || '')} · ${esc(show)}</span>
+          <small>${x.gifted ? `🎁 A gift from ${esc(r.artistName || 'the artist')} for being a loyal fan` : '⭐ Claimed with your points'}</small>
+          <em>✓ You’re on the guest list. Say your name at the door.</em></div></div>`;
+    }).join('') : `<div class="panel empty"><div class="big">🎟️</div><h2>No tickets yet</h2>
+        <p class="muted">Review tracks seriously: artists give free tickets to their most loyal fans.</p></div>`)
+      + (next ? `<p class="muted small tk-next">⭐ ${pts.data.balance} points · ${next.missing ? `${next.missing} more for “${esc(next.reward.title)}”` : `enough for “${esc(next.reward.title)}”`}</p>` : '');
+    if (location.hash === '#tickets') $('tickets').scrollIntoView({ block: 'start' });
+  }
+  addEventListener('hashchange', () => { const el = location.hash && document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
   let t = null, lastQ = null;
   $('q').oninput = () => { clearTimeout(t); t = setTimeout(() => search($('q').value.trim()), 250); };

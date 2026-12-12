@@ -13,13 +13,9 @@
 </head>
 <body class="app">
 <div class="wrap studio">
-  <header class="st-top">
-    <a class="brand" href="/"><span class="dot"></span>HYPEMAP <span class="muted small st-sub">Studio</span></a>
-    <nav id="nav" class="st-nav hidden">
-      <a id="profileLink" href="#">My profile</a>
-      <button class="ghost small-btn" id="logout" type="button">Log out</button>
-    </nav>
-  </header>
+  <header class="topnav" id="topnav"></header>
+  <!-- the old studio header (studio.js still toggles these); the top nav above has profile and log out now -->
+  <div hidden><nav id="nav"><a id="profileLink" href="#">My profile</a><button id="logout" type="button">Log out</button></nav></div>
 
   <!-- not logged in -->
   <section id="auth" class="hidden">
@@ -114,32 +110,41 @@
     <section id="rewards" class="st-rewards" aria-labelledby="rwTitle">
       <div class="st-head">
         <div>
-          <p class="eyebrow">Rewards</p>
-          <h2 id="rwTitle">Free tickets for your best reviewers</h2>
-          <p class="muted">Fans earn points for reviewing your tracks and shows. Offer tickets they can claim with points, and check them at the door.</p>
+          <p class="eyebrow">Tickets</p>
+          <h2 id="rwTitle">Free tickets for your best fans</h2>
+          <p class="muted">Make a batch of tickets for a show. Fans can claim one with the points they earn for serious reviews, and you can give them by hand to your most loyal fans. Everyone with a ticket is on your guest list.</p>
         </div>
-        <button class="ghost" id="newOffer" type="button">+ New ticket offer</button>
+        <button class="ghost" id="newOffer" type="button">+ New ticket batch</button>
       </div>
-      <p id="rwDemo" class="demo-note hidden" role="note">Demo data: the rewards backend (#36) isn’t live yet, so offers and tickets here are examples saved in this browser.</p>
 
       <form id="offerForm" class="panel hidden" novalidate>
-        <div class="vhead"><h3>New ticket offer</h3><button class="ghost small-btn" type="button" id="cancelOffer">Cancel</button></div>
+        <div class="vhead"><h3>New ticket batch</h3><button class="ghost small-btn" type="button" id="cancelOffer">Cancel</button></div>
         <label for="oTitle">Title</label><input id="oTitle" type="text" maxlength="80" value="Free ticket" required>
         <label for="oShow">For which show</label>
         <select id="oShow"><option value="">No specific show</option></select>
         <div class="row">
-          <div><label for="oCost">Cost in points</label><input id="oCost" type="number" min="20" max="1000" step="10" value="100" inputmode="numeric">
+          <div><label for="oCost">Price in points (for fans who claim it)</label><input id="oCost" type="number" min="20" max="1000" step="10" value="100" inputmode="numeric">
             <p class="small muted" id="oCostHint"></p></div>
           <div><label for="oStock">Tickets</label><input id="oStock" type="number" min="1" max="500" value="10" inputmode="numeric"></div>
         </div>
         <label for="oUntil">Can be claimed until (optional)</label><input id="oUntil" type="date">
-        <label for="oDesc">Note for fans (optional)</label><input id="oDesc" type="text" maxlength="140" placeholder="Guest list, show the QR at the door">
+        <label for="oDesc">Note for fans (optional)</label><input id="oDesc" type="text" maxlength="140" placeholder="Say your name at the door, you're on the guest list">
         <p class="small err" id="oMsg" role="alert"></p>
-        <button type="submit" id="oGo">Publish offer</button>
+        <button type="submit" id="oGo">Create batch</button>
       </form>
 
       <div id="offers" class="st-list"></div>
-      <p><a class="btn ghost" href="/check">🎟️ Open the door check →</a></p>
+
+      <div class="st-fans" id="fans" aria-labelledby="fansTitle">
+        <div class="st-head">
+          <div>
+            <p class="eyebrow">💛 Top fans</p>
+            <h2 id="fansTitle">Your most loyal fans</h2>
+            <p class="muted">Ranked by how many of your tracks and shows they reviewed, how seriously, and whether they follow you. Give them a ticket in one tap.</p>
+          </div>
+        </div>
+        <div id="fanList" class="fan-list"><div class="skel"></div></div>
+      </div>
     </section>
 
     <details class="panel st-profile" id="profile">
@@ -160,6 +165,7 @@
   </section>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<script src="/nav.js"></script>
 <script src="/rewards-api.js"></script>
 <script src="/avatar.js"></script>
 <script src="/studio.js"></script>

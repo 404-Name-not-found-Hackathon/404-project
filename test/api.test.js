@@ -529,7 +529,7 @@ test('concert: owner, one review per account, points, reviewsFromAccounts', asyn
   assert.strictEqual(res.reviewsFromAccounts, 1, 'owner sees results without the key');
 });
 
-test('rewards: create, list, claim (402/410/409), last ticket, redeem twice, cancel refunds, not yours', async () => {
+test('rewards: create, list, claim (402/410/409), last ticket, cancel refunds, not yours', async () => {
   const art = await signup('artist', 'Ticket Artist'), other = await signup('artist');
   const c = await artistShow(art);
   assert.strictEqual((await as(other.cookie, '/api/rewards', 'POST', { title: 'x', stock: 1, concertId: c.id })).status, 404, "someone else's show");
@@ -551,18 +551,11 @@ test('rewards: create, list, claim (402/410/409), last ticket, redeem twice, can
   assert.deepStrictEqual(statuses, [201, 410], 'only one fan gets the last ticket');
   const winner = ra.status === 201 ? a : b, win = await (ra.status === 201 ? ra : rb).json();
   assert.match(win.voucher.code, /^[A-HJ-NP-Z2-9]{8}$/); assert.strictEqual(win.balance, 0);
-  assert.match(decodeURIComponent(win.qr), /\/check\?code=/);
+  assert.strictEqual(win.qr, undefined, 'no QR: no scanning at the door');
   assert.strictEqual((await as(winner.cookie, `/api/rewards/${rw.id}/claim`, 'POST', {})).status, 410);
   const vs = await (await as(winner.cookie, '/api/me/vouchers')).json();
   assert.strictEqual(vs[0].status, 'issued');
-  // door
-  assert.strictEqual((await as(other.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {})).status, 404, 'not your reward');
-  assert.strictEqual((await as(art.cookie, '/api/vouchers/ZZZZZZZZ/redeem', 'POST', {})).status, 404);
-  const ok = await (await as(art.cookie, `/api/vouchers/${win.voucher.code.toLowerCase()}/redeem`, 'POST', {})).json();
-  assert.strictEqual(ok.ok, true); assert.strictEqual(ok.listenerName, winner.user.name);
-  const twice = await as(art.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {});
-  assert.strictEqual(twice.status, 409); assert.ok((await twice.json()).redeemedAt);
-  assert.strictEqual((await as(winner.cookie, `/api/vouchers/${win.voucher.code}/cancel`, 'POST', {})).status, 409, 'used tickets cannot be given back');
+  assert.strictEqual((await as(art.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {})).status, 404, 'the door scanner is gone');
   // cancel: a second reward, claimed then given back
   const rw2 = await (await as(art.cookie, '/api/rewards', 'POST', { title: 'Poster', cost: 20, stock: 5 })).json();
   const loser = winner === a ? b : a;
@@ -575,11 +568,45 @@ test('rewards: create, list, claim (402/410/409), last ticket, redeem twice, can
   const r2 = mine.find(x => x.id === rw2.id);
   assert.strictEqual(r2.left, 5); assert.strictEqual(r2.vouchers[0].status, 'cancelled');
   const r1 = mine.find(x => x.id === rw.id);
-  assert.strictEqual(r1.redeemed, 1); assert.strictEqual(r1.vouchers[0].userName, winner.user.name);
+  assert.strictEqual(r1.vouchers[0].userName, winner.user.name); assert.strictEqual(r1.vouchers[0].gifted, false);
   // owner edits; stock can't go below what's claimed
   assert.strictEqual((await as(art.cookie, `/api/rewards/${rw.id}`, 'PATCH', { stock: 0 })).status, 400);
   assert.strictEqual((await as(other.cookie, `/api/rewards/${rw.id}`, 'PATCH', { stock: 9 })).status, 404);
   assert.strictEqual((await (await as(art.cookie, `/api/rewards/${rw.id}`, 'PATCH', { stock: 3 })).json()).left, 2);
+});
+
+test('tickets by hand: top fans list, give (no points), guest list, take back, owner only', async () => {
+  const art = await signup('artist', 'Loyal Artist'), other = await signup('artist');
+  const loyal = await signup('listener', 'Loyal Fan'), casual = await signup('listener', 'Casual Fan');
+  await as(loyal.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
+  const review = async (fan, n) => { for (let i = 0; i < n; i++) { const t = await preview(art); await as(fan.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: `l-${fan.user.id}-${i}`, reached: { 0: 1, 1: 1 }, ranking: [0, 1] }); } };
+  await review(loyal, 2); await review(casual, 1);
+  assert.strictEqual((await as(loyal.cookie, '/api/me/fans')).status, 403, 'fans have no fan list');
+  const fans = await (await as(art.cookie, '/api/me/fans')).json();
+  assert.deepStrictEqual(fans.map(f => f.name), ['Loyal Fan', 'Casual Fan'], 'most loyal first');
+  assert.strictEqual(fans[0].tracks, 2); assert.strictEqual(fans[0].follower, true); assert.deepStrictEqual(fans[0].tickets, []);
+  assert.deepStrictEqual(await (await as(other.cookie, '/api/me/fans')).json(), [], 'only your own fans');
+
+  const rw = await (await as(art.cookie, '/api/rewards', 'POST', { title: 'VIP ticket', cost: 500, stock: 1 })).json();
+  assert.strictEqual((await as(other.cookie, `/api/rewards/${rw.id}/give`, 'POST', { userId: loyal.user.id })).status, 404, 'not your tickets');
+  assert.strictEqual((await as(art.cookie, `/api/rewards/${rw.id}/give`, 'POST', { userId: other.user.id })).status, 400, 'only fan accounts');
+  const g = await as(art.cookie, `/api/rewards/${rw.id}/give`, 'POST', { userId: loyal.user.id });
+  assert.strictEqual(g.status, 201);
+  const gv = await g.json();
+  assert.strictEqual(gv.voucher.gifted, true); assert.strictEqual(gv.reward.left, 0);
+  assert.strictEqual((await as(art.cookie, `/api/rewards/${rw.id}/give`, 'POST', { userId: casual.user.id })).status, 410, 'none left');
+  assert.strictEqual((await (await as(loyal.cookie, '/api/me/points')).json()).balance > 0, true, 'a gift costs no points');
+  const mine = await (await as(loyal.cookie, '/api/me/vouchers')).json();
+  assert.strictEqual(mine[0].gifted, true); assert.strictEqual(mine[0].reward.title, 'VIP ticket');
+  const list = (await (await as(art.cookie, '/api/me/rewards')).json())[0];
+  assert.strictEqual(list.vouchers[0].userName, 'Loyal Fan'); assert.strictEqual(list.vouchers[0].gifted, true);
+  assert.strictEqual((await (await as(art.cookie, '/api/me/fans')).json())[0].tickets[0].title, 'VIP ticket');
+  // take back
+  assert.strictEqual((await as(other.cookie, `/api/vouchers/${gv.voucher.code}/revoke`, 'POST', {})).status, 404);
+  const back = await (await as(art.cookie, `/api/vouchers/${gv.voucher.code}/revoke`, 'POST', {})).json();
+  assert.strictEqual(back.reward.left, 1);
+  assert.strictEqual((await as(art.cookie, `/api/vouchers/${gv.voucher.code}/revoke`, 'POST', {})).status, 409);
+  assert.strictEqual((await as(art.cookie, `/api/rewards/${rw.id}/give`, 'POST', { userId: loyal.user.id })).status, 201, 'can give again');
 });
 
 test('dev points route only works locally outside production', async () => {
