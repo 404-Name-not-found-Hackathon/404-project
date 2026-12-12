@@ -7,13 +7,14 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/fan.css">
 <link rel="stylesheet" href="/concert.css">
+<link rel="stylesheet" href="/nav.css">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 </head>
 <body class="fan">
+<header class="topnav hn" id="topnav"></header>
 <main class="screen" id="form">
-  <header class="brand"><span class="dot"></span>HYPEMAP <span class="pill">LIVE</span></header>
   <div class="intro-body">
     <p class="eyebrow">For artists · after the show</p>
     <h1>Find out which songs won the room.</h1>
@@ -31,7 +32,6 @@
 </main>
 
 <main class="screen hidden" id="done">
-  <header class="brand"><span class="dot"></span>HYPEMAP <span class="pill">LIVE</span></header>
   <div class="intro-body">
     <p class="eyebrow">Your show is ready 🎉</p>
     <h1>Put this on the screen</h1>
@@ -70,6 +70,8 @@ document.addEventListener('click', e => {
   navigator.clipboard.writeText($(id).value); e.target.textContent = 'Copied';
 });
 </script>
+<script src="/avatar.js"></script>
+<script src="/nav.js"></script>
 <script src="/chat.js" defer></script>
 <script src="/cosmos.js"></script>
 </body>

@@ -7,13 +7,14 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/check.css">
+<link rel="stylesheet" href="/nav.css">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 </head>
 <body class="app check">
+<header class="topnav hn" id="topnav"></header>
 <div class="wrap narrow">
-  <header class="ck-top"><a class="brand" href="/studio"><span class="dot"></span>HYPEMAP</a><a class="muted small" href="/studio#rewards">Studio</a></header>
 
   <section id="needLogin" class="hidden">
     <p class="eyebrow">Door check</p>
@@ -53,6 +54,8 @@
   <button id="nextBtn" type="button">Next ticket</button>
 </div>
 
+<script src="/avatar.js"></script>
+<script src="/nav.js"></script>
 <script src="/rewards-api.js"></script>
 <script src="/check.js"></script>
 </body>

@@ -1,4 +1,7 @@
-// Top nav shared by the main pages (landing, login, feed, artist profile, studio) + small helpers.
+// Top nav shared by every page (one bar, same place, same width everywhere) + small helpers.
+// It always sits as the first child of <body>, outside the page's own column, so it looks the same
+// on the landing page, the fan player, the dashboard and the door check. Pages without a
+// <header id="topnav"> get one. --hn-h holds its height for sticky things under it.
 // Logged out: How it works, Live, Log in, Sign up. Artists: Studio, Tickets, Live. Fans: Feed, My tickets, points.
 // The avatar opens a profile menu with everything else (public profile, edit profile, tickets, Ask AI, log out).
 // window.HM.ready resolves to the logged-in user, or null. The studio logs in without a reload and sends 'hm:me'.
@@ -17,13 +20,23 @@
   }
   if (!document.querySelector('link[href="/nav.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/nav.css'; document.head.appendChild(l); }
 
+  function bar() {
+    let nav = document.getElementById('topnav');
+    if (!nav) { nav = document.createElement('header'); nav.id = 'topnav'; nav.className = 'topnav hn'; }
+    if (document.body && document.body.firstElementChild !== nav) document.body.prepend(nav);
+    return nav;
+  }
+  if (document.body) bar(); else document.addEventListener('DOMContentLoaded', bar);
+  const setH = () => { const n = document.getElementById('topnav'); if (n) document.documentElement.style.setProperty('--hn-h', n.offsetHeight + 'px'); };
+  if (window.ResizeObserver) { const watch = () => new ResizeObserver(setH).observe(bar()); if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch); }
+
   const here = location.pathname + location.hash;
   const avatar = (me, cls) => (window.HMAvatar ? HMAvatar.html(me, cls) : `<span class="avatar ${cls}" aria-hidden="true">${esc((me.name || '?').charAt(0).toUpperCase())}</span>`);
   let points = null, lastMe;
 
   function render(me) {
     lastMe = me;
-    const nav = document.getElementById('topnav'); if (!nav) return;
+    const nav = document.body ? bar() : document.getElementById('topnav'); if (!nav) return;
     nav.classList.add('hn');
     const cur = href => (href === location.pathname || (href.includes('#') && here === href) ? ' aria-current="page"' : '');
     const link = (href, label, icon) => `<a class="hn-link" href="${href}"${cur(href)}><span aria-hidden="true">${icon}</span>${label}</a>`;
@@ -39,8 +52,9 @@
       const pts = me.role !== 'artist' && points ? `<a class="hn-pts" href="/rewards" title="Your points and rewards">⭐ <b>${points.balance}</b></a>` : '';
       right = `${pts}<button type="button" class="hn-me" aria-haspopup="menu" aria-expanded="false" aria-label="Your account: ${esc(me.name)}">${avatar(me, 'sm')}<span class="hn-caret" aria-hidden="true">▾</span></button>`;
     }
-    nav.innerHTML = `<a class="nav-brand hn-brand" href="${me ? (me.role === 'artist' ? '/studio' : '/feed') : '/'}"><span class="dot"></span>HYPEMAP</a>
-      <nav class="hn-links" aria-label="Main">${links}</nav><div class="hn-right">${right}</div>${me ? menu(me) : ''}`;
+    nav.innerHTML = `<div class="hn-in"><a class="nav-brand hn-brand" href="${me ? (me.role === 'artist' ? '/studio' : '/feed') : '/'}"><span class="dot"></span>HYPEMAP</a>
+      <nav class="hn-links" aria-label="Main">${links}</nav><div class="hn-right">${right}</div>${me ? menu(me) : ''}</div>`;
+    setH();
     if (me) wire(nav, me);
   }
 

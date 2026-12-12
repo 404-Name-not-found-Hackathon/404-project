@@ -1,8 +1,17 @@
-/* Top nav (nav.js): brand, main links, points, avatar with a profile menu. Sticky, glass when scrolled. */
-.topnav.hn { position: sticky; top: 0; z-index: 120; display: flex; align-items: center; gap: 8px; min-height: 60px; margin: -12px -12px 24px; padding: 8px 12px;
-  border-radius: 0 0 18px 18px; transition: background 200ms, box-shadow 200ms, backdrop-filter 200ms; }
+/* Top nav (nav.js): brand, main links, points, avatar with a profile menu. The same bar on every page:
+   full width, first thing in <body>, content centred at one max width. Sticky, glass when scrolled. */
+:root { --hn-h: 68px; }
+.topnav.hn { position: sticky; top: 0; z-index: 120; display: block; min-height: 0; margin: 0; padding: calc(8px + env(safe-area-inset-top)) 20px 8px;
+  transition: background 200ms, box-shadow 200ms, backdrop-filter 200ms; }
 .topnav.hn.scrolled { background: rgba(11, 11, 15, .78); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
   box-shadow: 0 1px 0 rgba(255, 255, 255, .06), 0 10px 30px rgba(0, 0, 0, .35); }
+.topnav.hn:empty { height: calc(68px + env(safe-area-inset-top)); }
+.hn-in { position: relative; display: flex; align-items: center; gap: 8px; max-width: 1180px; min-height: 52px; margin: 0 auto; }
+/* the page under the bar: no double gap, and sticky bits stop below it instead of under it */
+.topnav.hn + .wrap { padding-top: 12px; }
+.topnav.hn ~ .screen { min-height: calc(100vh - var(--hn-h)); min-height: calc(100dvh - var(--hn-h)); padding-top: 8px; }
+body:has(> .topnav.hn) .secnav, body:has(> .topnav.hn) .sticky-head { top: var(--hn-h); }
+body:has(> .topnav.hn) .ov-side { top: calc(var(--hn-h) + 76px); }
 .hn .hn-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .5px; color: var(--text); text-decoration: none; min-height: 44px; margin-right: 8px; flex: none; }
 .hn-links { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; }
 .hn-link { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 12px; border-radius: 999px; color: var(--muted); font-weight: 600; font-size: 15px;
@@ -25,7 +34,7 @@ body .hn .hn-me:hover, .hn.menu-open .hn-me { border-color: #4a4a5a !important; 
 .hn.menu-open .hn-caret { transform: rotate(180deg); }
 .hn a:focus-visible, .hn button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.hn-menu { position: absolute; top: calc(100% + 6px); right: 12px; width: min(320px, calc(100vw - 24px)); padding: 8px; z-index: 130;
+.hn-menu { position: absolute; top: calc(100% + 6px); right: 0; width: min(320px, calc(100vw - 24px)); padding: 8px; z-index: 130;
   background: #15151c; border: 1px solid #2e2e3a; border-radius: 18px; box-shadow: 0 24px 60px rgba(0, 0, 0, .55); animation: hn-pop 180ms cubic-bezier(.2, .9, .25, 1); transform-origin: top right; }
 .hn-menu[hidden] { display: none; }
 @keyframes hn-pop { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
@@ -51,7 +60,7 @@ body .hn .hn-me:hover, .hn.menu-open .hn-me { border-color: #4a4a5a !important; 
 
 /* phones: links live in the menu (artists/fans) or shrink to Log in / Sign up (visitors) */
 @media (max-width: 680px) {
-  .topnav.hn { margin: -12px -8px 18px; padding: 8px; }
+  .topnav.hn { padding-left: 12px; padding-right: 12px; }
   .hn .hn-links { display: none; }
   .hn-cta { padding: 0 14px; }
 }
