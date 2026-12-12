@@ -22,13 +22,43 @@
   <header class="topnav" id="topnav"></header>
 
   <section class="hero">
-    <p class="eyebrow">Tools for artists · free tickets for fans</p>
-    <h1>Know where fans fall in love with your track. <span class="hl">Before you release it.</span></h1>
-    <p class="lead">Upload 2–3 versions of an unreleased song. Fans listen blind, tap when a moment hits, rate and rank. You get a second-by-second attention map and the version to release.</p>
-    <div class="hero-cta">
-      <a class="btn" href="/signup?role=artist">🎤 I make music</a>
-      <a class="btn ghost" href="/signup?role=listener">🎧 I want to listen</a>
-    </div>
+    <h1>Unreleased music, <span class="hl">heard first.</span></h1>
+    <p class="lead">HypeMap connects artists with the fans who care most, before a song comes out.</p>
+  </section>
+
+  <section class="roles-pick" id="rolesPick" aria-label="Choose how you use HypeMap">
+    <article class="role-card artist">
+      <span class="role-em" aria-hidden="true">🎤</span>
+      <p class="role-tag">For artists</p>
+      <h2>Are you an artist?</h2>
+      <p class="role-q">Want to understand your fans better?</p>
+      <ul class="role-list">
+        <li>Let fans hear 2–3 versions of an unreleased song</li>
+        <li>See the exact second they fall in love, or drop off</li>
+        <li>Release the version they actually want</li>
+      </ul>
+      <a class="btn role-go" href="/signup?role=artist">Sign up as an artist</a>
+    </article>
+    <article class="role-card fan">
+      <span class="role-em" aria-hidden="true">🎧</span>
+      <p class="role-tag">For fans</p>
+      <h2>Are you a fan?</h2>
+      <p class="role-q">Want to hear new songs from your favourite artists before anyone else?</p>
+      <ul class="role-list">
+        <li>Listen to unreleased tracks, before the release</li>
+        <li>Vote for the version that should come out</li>
+        <li>Earn points for your reviews, and free concert tickets</li>
+      </ul>
+      <a class="btn role-go" href="/signup?role=listener">Sign up as a fan</a>
+    </article>
+  </section>
+  <p class="have-account" id="haveAccount">Already have an account? <a class="btn ghost small-btn" href="/login">Log in</a></p>
+
+  <section class="welcome-back hidden" id="welcomeBack" aria-live="polite">
+    <p class="eyebrow">Welcome back</p>
+    <h2 id="wbTitle">Hi!</h2>
+    <p class="muted" id="wbText"></p>
+    <a class="btn role-go" id="wbGo" href="/feed">Open</a>
   </section>
 
   <section class="how" aria-labelledby="howTitle">
@@ -46,7 +76,7 @@
   </section>
 
   <details class="quick panel">
-    <summary><b>Quick test without an account</b> <span class="muted small">for trying it out; your private links are shown once</span></summary>
+    <summary><b>Just want to try it?</b> <span class="muted small">Make a quick test without an account. Your private links are shown once.</span></summary>
     <form id="create">
       <div class="row">
         <div><label for="artist">Artist name</label><input id="artist" type="text" required maxlength="120"></div>
@@ -73,5 +103,6 @@
 <div class="toast" id="toast" role="status"></div>
 <script src="/nav.js"></script>
 <script src="/create.js"></script>
+<script src="/landing.js"></script>
 </body>
 </html>
