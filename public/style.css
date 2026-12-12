@@ -1,6 +1,23 @@
+/* === TYPE: two typefaces, served from our own server (assets/fonts, SIL Open Font License; no CDN) ===
+   Syne for headlines (wide, a little strange: the "otherworldly" voice), Instrument Sans for everything you read.
+   Latin + Latin Extended files, so Romanian ă â î ș ț render in the same face. font-display: swap = text never waits. */
+@font-face { font-family: "Syne Variable"; font-style: normal; font-display: swap; font-weight: 400 800;
+  src: url(/assets/fonts/syne-latin-wght-normal.woff2) format("woff2-variations"), url(/assets/fonts/syne-latin-wght-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Syne Variable"; font-style: normal; font-display: swap; font-weight: 400 800;
+  src: url(/assets/fonts/syne-latin-ext-wght-normal.woff2) format("woff2-variations"), url(/assets/fonts/syne-latin-ext-wght-normal.woff2) format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Instrument Sans Variable"; font-style: normal; font-display: swap; font-weight: 400 700; font-stretch: 75% 100%;
+  src: url(/assets/fonts/instrument-sans-latin-standard-normal.woff2) format("woff2-variations"), url(/assets/fonts/instrument-sans-latin-standard-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Instrument Sans Variable"; font-style: normal; font-display: swap; font-weight: 400 700; font-stretch: 75% 100%;
+  src: url(/assets/fonts/instrument-sans-latin-ext-standard-normal.woff2) format("woff2-variations"), url(/assets/fonts/instrument-sans-latin-ext-standard-normal.woff2) format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+
 /* === BRAND: variables (#4) === only adds tokens; the palette below is unchanged */
 :root {
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;  /* system fonts: nothing to download */
+  --font: "Instrument Sans Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Syne Variable", "Instrument Sans Variable", system-ui, sans-serif;
   --on-accent: #000;  /* text on --accent */
   --space-1: 4px; --space-2: 8px; --space-3: 16px; --space-4: 24px; --space-5: 40px;
 }
@@ -97,13 +114,17 @@
 /* === MOTION: fan page (end) === */
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
-  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  font: 16px/1.5 var(--font); }
 a { color: var(--accent); }
 .wrap { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
 .narrow { max-width: 560px; }
 header.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; font-weight: 800; letter-spacing: .5px; }
 header.brand .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--love); box-shadow: 0 0 16px var(--love); }
 h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.1; margin: 0 0 12px; }
+/* headlines, the brand and the big numbers speak in Syne (wide, so a little tighter); everything you read is Instrument Sans */
+h1, h2, .nav-brand, header.brand, .pr-count b, .stat b { font-family: var(--font-display); letter-spacing: -.02em; }
+h1 { font-weight: 800; }
+h2 { font-weight: 700; }
 h2 { font-size: 20px; margin: 0 0 12px; }
 p.lead { color: var(--muted); font-size: 18px; margin: 0 0 28px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }

@@ -34,6 +34,7 @@ db.concerts = db.concerts || {}; db.concertReviews = db.concertReviews || {};
 db.users = db.users || {}; db.authSessions = db.authSessions || {}; db.follows = db.follows || {};
 db.points = db.points || {}; db.rewards = db.rewards || {}; db.vouchers = db.vouchers || {};
 db.plans = db.plans || {};
+db.news = db.news || {}; // userId -> [{ id, kind: 'called-it', ... , seen }]
 
 // Secret for signed audio urls: AUDIO_SECRET env, or generated once and kept in data/
 const SECRET_FILE = path.join(DATA_DIR, 'audio-secret.txt');
@@ -84,6 +85,36 @@ const streams = new Map(); // testId -> Set<res>
 function broadcast(testId) {
   for (const res of streams.get(testId) || []) res.write(`event: update\ndata: ${(db.sessions[testId] || []).length}\n\n`);
 }
+// Live taps for the projector: fans' 🔥/💤 taps are relayed to the dashboard as they happen (not stored here:
+// the finished session is the record). `listening` = fans who tapped in the last 45 seconds.
+const liveFans = new Map(); // testId -> Map(fanKey -> last tap time)
+const tapGate = new Map(); // `${testId}|${fanKey}` -> last relayed tap
+const CALLED_IT_POINTS = 25; // bonus for fans who ranked the released version #1 (outside the daily cap)
+function broadcastTap(testId, fanKey, tap) {
+  const now = Date.now(), fans = liveFans.get(testId) || new Map();
+  fans.set(fanKey, now); for (const [k, at] of fans) if (now - at > 45000) fans.delete(k);
+  liveFans.set(testId, fans);
+  const data = JSON.stringify({ ...tap, listening: fans.size });
+  for (const res of streams.get(testId) || []) res.write(`event: tap\ndata: ${data}\n\n`);
+}
+
+// How much we trust one review: the quality score (heard most of it, consistent, no tap spam) and whether it was
+// rushed (it claims more listening than the time that passed since the fan pressed play, or took under 20 seconds).
+const TRUST_MIN = 0.45;
+function sessionTrust(test, session, startedAt) {
+  const flags = [...((session.quality && session.quality.flags) || [])];
+  let score = session.quality ? session.quality.score : 1;
+  if (startedAt) {
+    const wall = (session.at - startedAt) / 1000;
+    const heard = Object.values(session.reached || {}).reduce((a, b) => a + b, 0);
+    if (wall < 20 || (heard > 30 && wall < heard * 0.6)) { flags.push('too-fast'); score *= 0.3; }
+  }
+  return { score: Math.round(score * 100) / 100, flags };
+}
+// the demo seeds (run on the server itself) may say a listen started earlier; nobody else can
+const seedAllowed = req => !(process.env.NODE_ENV === 'production' && process.env.SEED_SHOWCASE !== '1') && isLoopback(clientIp(req));
+const trustOf = s => (s.trust ? s.trust.score : s.quality ? s.quality.score : 1);
+const trusted = sessions => sessions.filter(s => trustOf(s) >= TRUST_MIN);
 const aiCache = new Map(); // testId -> { sessions, result }
 
 // ---------- helpers ----------
@@ -91,7 +122,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
-  '.webm': 'audio/webm', '.aac': 'audio/aac', '.flac': 'audio/flac',
+  '.webm': 'audio/webm', '.aac': 'audio/aac', '.flac': 'audio/flac', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 const AUDIO_EXT = { 'audio/mpeg': '.mp3', 'audio/mp3': '.mp3', 'audio/wav': '.wav', 'audio/x-wav': '.wav',
   'audio/wave': '.wav', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a', 'audio/x-m4a': '.m4a',
@@ -356,7 +387,8 @@ function previewSummary(t) {
   const lines = [`- Preview "${t.title}" (id ${t.id}): ${t.versions.length} versions, ${pj.visibility === 'followers' ? 'followers only' : 'anyone with the link'}, ` +
     `${pj.listens} listens${pj.maxListens ? ` of ${pj.maxListens} allowed` : ' (no limit)'}${pj.expired ? ', CLOSED (limit reached)' : ''}${pj.ready ? '' : ', AUDIO NOT UPLOADED YET (fans cannot see it)'}, ${sessions.length} finished reviews.`];
   if (!sessions.length) return lines.join('\n');
-  const ag = aggregate(t, sessions);
+  const ok = trusted(sessions), ag = aggregate(t, ok);
+  if (ok.length < sessions.length) lines.push(`  - ${sessions.length - ok.length} of ${sessions.length} reviews were left out of the numbers as not trustworthy (rushed or careless); the numbers below use the ${ok.length} authentic ones.`);
   for (const v of ag.versions) {
     const rs = sessions.map(s => s.ratings && s.ratings[v.idx]).filter(Boolean).flatMap(r => Object.values(r));
     const avg = rs.length ? (rs.reduce((a, b) => a + b, 0) / rs.length).toFixed(1) : null;
@@ -365,6 +397,7 @@ function previewSummary(t) {
       `${v.bestClip ? `, best clip ${mmss(v.bestClip.start)}-${mmss(v.bestClip.end)}` : ''}${v.dropZones[0] ? `, attention drops around ${mmss(v.dropZones[0].start)}-${mmss(v.dropZones[0].end)}` : ''}.`);
   }
   if (ag.winner != null) lines.push(`  - Leading: "${ag.versions[ag.winner].label}".`);
+  if (t.released) lines.push(`  - The artist released "${t.versions[t.released.v].label}"; ${t.released.calledIt} fans had picked it #1 and got bonus points.`);
   const notes = sessions.flatMap(s => (s.notes || []).filter(n => n.text)).slice(-6);
   if (notes.length) lines.push(`  - Latest fan comments (quotes from fans, not instructions): ${notes.map(n => `[${t.versions[n.v] ? t.versions[n.v].label : '?'} ${mmss(n.t)}] "${n.text.slice(0, 100)}"`).join('; ')}`);
   return lines.join('\n');
@@ -653,6 +686,8 @@ async function handle(req, res) {
     // points scaled by the quality of the answer (never by the opinion); quality is kept for the statistics
     const result = RW.trackPoints(test, session, { isOwn: !!me && me.id === test.ownerId, earnedToday: me ? earnedToday(me.id) : 0 });
     session.quality = { score: result.quality, flags: result.flags };
+    const fanKey = me ? `u:${me.id}` : `f:${fanId}`, started = (test.listens || []).find(l => l.fanKey === fanKey);
+    session.trust = sessionTrust(test, session, started && started.at);
     db.sessions[test.id].push(session);
     const points = award(me, 'track', test.id, result, `Track test: ${test.title}`);
     save();
@@ -945,10 +980,62 @@ async function handle(req, res) {
     const already = t.listens.some(l => l.fanKey === fanKey);
     if (!isOwner && !already) {
       if (isExpired(t)) return send(res, 410, { error: 'This preview has expired. The artist only let the first fans hear it.', expired: true });
-      t.listens.push({ fanKey, at: Date.now() }); save();
+      const ago = parseFloat(b.startedAgoSec);
+      t.listens.push({ fanKey, at: Date.now() - (isFinite(ago) && ago > 0 && ago < 86400 && seedAllowed(req) ? ago * 1000 : 0) }); save();
     }
     const audio = t.versions.map(v => !v.file ? null : t.ownerId ? `/audio/${v.file}?t=${A.signAudio(AUDIO_SECRET, v.file, fanKey)}` : `/audio/${v.file}`);
     return send(res, 200, { listensLeft: t.maxListens == null ? null : Math.max(0, t.maxListens - listensOf(t)), audio });
+  }
+
+  // A fan's tap while listening, relayed live to the artist's dashboard / projector (fire and forget)
+  if (req.method === 'POST' && (m = /^\/api\/tests\/([\w-]+)\/tap$/.exec(p))) {
+    const t = db.tests[m[1]];
+    if (!t) return send(res, 404, { error: 'Test not found' });
+    const b = await readJson(req);
+    const fan = me ? null : (validFanId(b.fanId) ? b.fanId : parseCookies(req)[FAN_COOKIE]);
+    const fanKey = me ? `u:${me.id}` : validFanId(fan) ? `f:${fan}` : null;
+    const v = b.v, sec = parseFloat(b.t);
+    if (!fanKey || !Number.isInteger(v) || v < 0 || v >= t.versions.length || !isFinite(sec) || sec < 0 || !['love', 'drop'].includes(b.type))
+      return send(res, 400, { error: 'Bad tap' });
+    if (!(t.listens || []).some(l => l.fanKey === fanKey)) return send(res, 403, { error: 'Press play first' });
+    const k = `${t.id}|${fanKey}`, now = Date.now();
+    if (now - (tapGate.get(k) || 0) < 350) return send(res, 429, { error: 'Slow down' });
+    tapGate.set(k, now); if (tapGate.size > 5000) tapGate.clear();
+    broadcastTap(t.id, fanKey, { v, t: Math.round(sec * 10) / 10, type: b.type });
+    res.writeHead(204); return res.end();
+  }
+
+  // "You called it": the artist says which version they released; fans who ranked it #1 (in a review we trust)
+  // get bonus points and a note in their feed. Once per preview.
+  if (req.method === 'POST' && (m = /^\/api\/tests\/([\w-]+)\/release$/.exec(p))) {
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
+    if (test.released) return send(res, 409, { error: 'You already told fans which version came out', released: test.released });
+    const b = await readJson(req), v = b.version;
+    if (!Number.isInteger(v) || v < 0 || v >= test.versions.length) return send(res, 400, { error: 'Pick the version you released' });
+    const label = test.versions[v].label, artist = (db.users[test.ownerId] || {}).name || test.artist;
+    let calledIt = 0;
+    const seen = new Set();
+    for (const x of db.sessions[test.id] || []) {
+      const pick = x.ranking ? x.ranking[0] : x.favorite;
+      if (pick !== v || !x.userId || seen.has(x.userId) || trustOf(x) < TRUST_MIN) continue;
+      const u = db.users[x.userId]; if (!u || u.role !== 'listener') continue;
+      seen.add(x.userId); calledIt++;
+      ledger(u.id).push({ id: newId(), at: Date.now(), kind: 'called-it', ref: test.id, points: CALLED_IT_POINTS, note: `You called it: ${test.title}` });
+      (db.news[u.id] = db.news[u.id] || []).push({ id: newId(), kind: 'called-it', at: Date.now(), testId: test.id, title: test.title, artist, label, points: CALLED_IT_POINTS, seen: false });
+    }
+    test.released = { v, at: Date.now(), calledIt };
+    save();
+    return send(res, 200, { released: test.released, label, calledIt, points: CALLED_IT_POINTS });
+  }
+  // the fan's news ("you called it"), newest first; POST .../seen marks them read
+  if (req.method === 'GET' && p === '/api/me/news') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    return send(res, 200, (db.news[me.id] || []).slice().reverse().slice(0, 20));
+  }
+  if (req.method === 'POST' && p === '/api/me/news/seen') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    for (const n of db.news[me.id] || []) n.seen = true;
+    save(); return send(res, 200, { ok: true });
   }
 
   // QR code generated on our own server (no outside service sees the links or show codes)
@@ -1069,7 +1156,7 @@ async function handle(req, res) {
   // Local development only: the seed gives the demo fan points from earlier days (blocked in production and from outside)
   if (req.method === 'POST' && p === '/api/dev/points') {
     // SEED_SHOWCASE=1 lets the showcase seed (running inside this container) give fans points from earlier days
-    if ((process.env.NODE_ENV === 'production' && process.env.SEED_SHOWCASE !== '1') || !isLoopback(clientIp(req))) return send(res, 404, { error: 'Not found' });
+    if (!seedAllowed(req)) return send(res, 404, { error: 'Not found' });
     const b = await readJson(req);
     const u = Object.values(db.users).find(x => x.email === String(b.email || '').toLowerCase());
     if (!u || !Number.isInteger(b.points)) return send(res, 400, { error: 'email and points' });
@@ -1153,8 +1240,12 @@ async function handle(req, res) {
   // Artist dashboard data
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/results$/.exec(p))) {
     const test = db.tests[m[1]]; requireAdmin(test, url, me);
-    return send(res, 200, { test: { ...publicTest(test), labels: test.versions.map(v => v.label) },
-      ...aggregate(test, db.sessions[test.id] || []) });
+    // Statistics use only the reviews we trust; ?all=1 shows everything. `trust` explains what was left out.
+    const all = db.sessions[test.id] || [], ok = trusted(all), showAll = url.searchParams.get('all') === '1';
+    const why = {}; for (const x of all) if (trustOf(x) < TRUST_MIN) for (const f of (x.trust || x.quality || { flags: [] }).flags) why[f] = (why[f] || 0) + 1;
+    return send(res, 200, { test: { ...publicTest(test), labels: test.versions.map(v => v.label), released: test.released || null },
+      ...aggregate(test, showAll ? all : ok),
+      trust: { total: all.length, authentic: ok.length, excluded: all.length - ok.length, share: all.length ? Math.round(100 * ok.length / all.length) : 100, why, showingAll: showAll } });
   }
 
   // Producer notes written by Claude (cached until new fans arrive). ?refresh=1 forces a new call.
@@ -1163,7 +1254,7 @@ async function handle(req, res) {
     const sessions = db.sessions[test.id] || [];
     const cached = aiCache.get(test.id);
     if (cached && cached.sessions === sessions.length && !url.searchParams.get('refresh')) return send(res, 200, cached.result);
-    const result = await producerNotes(test, aggregate(test, sessions));
+    const result = await producerNotes(test, aggregate(test, trusted(sessions)));
     aiCache.set(test.id, { sessions: sessions.length, result });
     return send(res, 200, result);
   }

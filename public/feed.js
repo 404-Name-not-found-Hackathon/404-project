@@ -13,7 +13,7 @@
     if (!me) return (location.href = `/login?next=${encodeURIComponent('/feed')}`);
     if (me.role === 'artist') return (location.href = '/studio');
     $('hello').textContent = `Hi ${me.name.split(' ')[0]}, here’s what’s new`;
-    showMe(me); loadFeed(); loadTickets(); search(''); initGenres(me);
+    showMe(me); loadFeed(); loadTickets(); loadNews(); search(''); initGenres(me);
   });
 
   // your own photo: artists see it next to your name in "followers who listened"
@@ -54,6 +54,21 @@
         <span class="go">${done ? 'See results →' : p.expired ? 'Locked' : p.mine === 'started' ? 'Finish →' : 'Listen →'}</span>
         <div class="badges">${tag}${done ? '' : left}${fol}</div></a>`;
     }).join('');
+  }
+
+  // "You called it": the artist released the version this fan ranked #1. New ones celebrate once, then stay as a small note.
+  async function loadNews() {
+    const r = await api('/api/me/news'); if (!r.ok || !r.data.length) return;
+    const fresh = r.data.filter(n => !n.seen), show = (fresh.length ? fresh : r.data).slice(0, 3);
+    const box = document.createElement('section'); box.className = 'called-it'; box.setAttribute('aria-label', 'You called it');
+    box.innerHTML = show.map(n => `<div class="ci-card${n.seen ? ' seen' : ''}"><span class="ci-em" aria-hidden="true">🎯</span>
+      <div><b>You called it!</b><span>${esc(n.artist)} released “${esc(n.label)}” of “${esc(n.title)}”, the version you ranked first.</span></div>
+      <em>+${n.points}</em></div>`).join('');
+    $('feed').insertAdjacentElement('beforebegin', box);
+    if (fresh.length) {
+      api('/api/me/news/seen', { method: 'POST', body: '{}' });
+      if (window.HMFx && HMFx.confetti) { const rc = box.getBoundingClientRect(); setTimeout(() => HMFx.confetti({ x: rc.left + rc.width / 2, y: rc.top + 20 }), 400); }
+    }
   }
 
   // tickets: given by the artist or claimed with points; the fan's name is on the artist's guest list

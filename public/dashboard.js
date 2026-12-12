@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const testId = location.pathname.split('/').pop();
 const key = new URLSearchParams(location.search).get('key') || '';
-const q = `key=${encodeURIComponent(key)}`;
+const q = `key=${encodeURIComponent(key)}${new URLSearchParams(location.search).get('all') === '1' ? '&all=1' : ''}`; // all=1: include reviews we don't trust
 const audio = $('audio');
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -71,6 +71,7 @@ function connectLive() {
   if (!window.EventSource) return setInterval(() => audio.paused && onUpdate(), 6000);
   const es = new EventSource(`/api/tests/${testId}/stream?${q}`);
   es.addEventListener('update', onUpdate);
+  es.addEventListener('tap', e => { try { emit('hm:tap', JSON.parse(e.data)); } catch {} }); // live taps (dash-live.js)
   es.onopen = () => $('live').classList.remove('hidden');
   es.onerror = () => $('live').classList.add('hidden');
 }

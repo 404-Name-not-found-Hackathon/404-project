@@ -1,5 +1,5 @@
 /* HypeMap AI chat pop-up (chat.js). Uses the variables from style.css. */
-.hc { --hc-g: linear-gradient(135deg, var(--love), #ff8a5c 55%, var(--accent)); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); }
+.hc { --hc-g: linear-gradient(135deg, var(--love), #ff8a5c 55%, var(--accent)); font: 15px/1.55 var(--font, system-ui), sans-serif; color: var(--text); }
 .hc-orb { display: inline-block; width: 22px; height: 22px; border-radius: 50%; flex: none;
   background: radial-gradient(circle at 30% 30%, #fff8, transparent 40%), conic-gradient(from 0deg, var(--love), #ff8a5c, var(--accent), #b388ff, var(--love));
   box-shadow: 0 0 14px rgba(255, 77, 109, .5); animation: hc-spin 6s linear infinite; }
@@ -191,3 +191,4 @@ body .hc .hc-retry:hover { color: var(--text) !important; }
   .hc-menu { bottom: calc(104px + env(safe-area-inset-bottom)); max-height: 55%; }
 }
 @media (prefers-reduced-motion: reduce) { .hc-hint, .hc-menu, .hc-next { animation: none; } }
+.hc-title b, .hc-empty h3 { font-family: var(--font-display, inherit); letter-spacing: -.01em; }

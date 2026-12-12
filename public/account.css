@@ -127,3 +127,14 @@ html.modal-open { overflow: hidden; }
 .gtag.hit { color: var(--accent); border-color: rgba(255, 209, 102, .45); background: rgba(255, 209, 102, .08); }
 .phead .gtags { margin-top: 8px; }
 .recs-head .small-btn { min-height: 44px; padding: 0 16px; font-size: 14px; }
+
+/* "You called it" (feed.js) */
+.called-it { display: grid; gap: 10px; margin: 0 0 18px; }
+.ci-card { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 18px; border: 1px solid rgba(255, 209, 102, .45);
+  background: linear-gradient(120deg, rgba(255, 209, 102, .16), rgba(255, 77, 109, .14)), var(--panel); }
+.ci-card.seen { border-color: var(--line); background: var(--panel); }
+.ci-card > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ci-card b { font-size: 18px; }
+.ci-card span { color: var(--muted); font-size: 15px; }
+.ci-em { font-size: 34px; }
+.ci-card em { font-style: normal; font-weight: 800; color: var(--accent); font-size: 18px; }

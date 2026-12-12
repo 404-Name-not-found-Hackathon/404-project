@@ -186,7 +186,7 @@ async function main() {
       const listeners = followers.slice(0, Math.round(followers.length * track.listeners));
       for (const f of listeners) {
         const fanId = `u-${f.user.id}`;
-        const s = await call(`/api/tests/${id}/start`, 'POST', { fanId }, f.cookie);
+        const s = await call(`/api/tests/${id}/start`, 'POST', { fanId, startedAgoSec: 900 }, f.cookie); // a real listen, earlier
         if (!s.ok) continue;
         if (chance(0.06)) continue; // opened it and left before voting
         const r = await call(`/api/tests/${id}/sessions`, 'POST', { ...fanSession(track, f.mood), fanId }, f.cookie);
@@ -194,7 +194,7 @@ async function main() {
       }
       for (let i = 0; i < track.anon; i++) { // people who got the link shared, without an account
         const fanId = `link-${id}-${i}`;
-        if (!(await call(`/api/tests/${id}/start`, 'POST', { fanId })).ok) continue;
+        if (!(await call(`/api/tests/${id}/start`, 'POST', { fanId, startedAgoSec: 900 })).ok) continue;
         if ((await call(`/api/tests/${id}/sessions`, 'POST', { ...fanSession(track, gauss() * 0.6), fanId })).ok) sessions++;
       }
     }

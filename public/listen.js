@@ -280,6 +280,8 @@ function tap(type, ev) {
   if (now - lastTap[type] < 600) return; // one tap per 0.6s, so mashing doesn't skew data
   lastTap[type] = now;
   events.push({ v: order[step], t: audio.currentTime, type });
+  // live: the artist's projector sees this tap right away (fire and forget; the finished review is the record)
+  try { fetch(`/api/tests/${testId}/tap`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fanId, v: order[step], t: audio.currentTime, type }) }).catch(() => {}); } catch {}
   if (type === 'love') $('coach').classList.add('hidden');
   updateCounts();
   b.classList.add('pulse'); setTimeout(() => b.classList.remove('pulse'), 140);
