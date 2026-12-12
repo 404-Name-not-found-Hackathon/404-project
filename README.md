@@ -18,14 +18,17 @@ Node 18+, no dependencies to install.
 ```bash
 npm start            # http://localhost:3000
 npm run seed         # in a second terminal: demo test with 3 tracks + 40 simulated fans
-npm test             # unit tests for the aggregation logic
+npm test             # unit tests (aggregation + AI notes)
 ```
+
+**AI producer notes:** set `ANTHROPIC_API_KEY` (optional `ANTHROPIC_MODEL`) before `npm start` and the dashboard asks Claude for 3 concrete recommendations. Without a key it falls back to rule-based notes, so the demo never breaks.
 
 ## How it's built
 
 | Path | What |
 |---|---|
 | `server.js` | HTTP server + JSON API, audio upload & streaming (with Range support) |
+| `lib/ai.js` | Producer notes from Claude, with rule-based fallback |
 | `lib/aggregate.js` | Turns raw taps into heatmaps, retention curves, best clip, drop zones, insights |
 | `public/index.html` + `create.js` | Artist creates a test and uploads versions |
 | `public/listen.html` + `listen.js` | Fan blind-listening experience (mobile first) |
@@ -42,6 +45,8 @@ npm test             # unit tests for the aggregation logic
 | `GET` | `/api/tests/:id` | public, blind test info for fans |
 | `POST` | `/api/tests/:id/sessions` | `{events:[{v,t,type}], reached:{v:sec}, favorite}` |
 | `GET` | `/api/tests/:id/results?key=` | aggregated dashboard data |
+| `GET` | `/api/tests/:id/ai?key=` | producer notes (Claude, cached until new fans; `&refresh=1` to force) |
+| `GET` | `/api/tests/:id/stream?key=` | Server-Sent Events: `update` whenever a fan submits |
 
 Pages: `/` create · `/t/:id` fan link · `/d/:id?key=…` private dashboard.
 

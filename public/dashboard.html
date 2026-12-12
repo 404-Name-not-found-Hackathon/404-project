@@ -8,7 +8,8 @@
 </head>
 <body>
 <div class="wrap">
-  <header class="brand"><span class="dot"></span>HYPEMAP <span class="muted small" style="font-weight:400">· artist dashboard</span></header>
+  <header class="brand"><span class="dot"></span>HYPEMAP <span class="muted small" style="font-weight:400">· artist dashboard</span>
+    <span class="live hidden" id="live"><i></i>LIVE</span></header>
   <h1 id="title">Loading…</h1>
   <p class="lead" id="sub"></p>
 
@@ -24,11 +25,24 @@
     <div class="stat"><span class="muted small">💤 Drop taps</span><b id="sDrop">0</b></div>
   </div>
 
+  <div class="panel">
+    <div class="vhead"><h2>Producer notes <span class="tag" id="aiSource"></span></h2>
+      <button class="ghost small-btn" id="aiRefresh">↻ Regenerate</button></div>
+    <div class="notes" id="notes"><p class="muted">Waiting for the first fans…</p></div>
+  </div>
+
+  <div class="panel">
+    <div class="vhead"><h2>Versions compared</h2><span class="muted small">% of fans still listening, second by second</span></div>
+    <canvas class="chart" id="compare"></canvas>
+    <div class="votes" id="votes"></div>
+  </div>
+
   <div class="panel"><h2>What the data says</h2><ul class="insights" id="insights"><li class="muted">Waiting for the first fans…</li></ul></div>
 
   <div id="charts"></div>
-  <p class="small muted">Click anywhere on a chart to play that version from that second. Updates every 5 seconds.</p>
+  <p class="small muted">Click anywhere on a chart to play that version from that second.</p>
 </div>
+<div class="toast" id="toast"></div>
 <audio id="audio"></audio>
 <script src="/dashboard.js"></script>
 </body>
