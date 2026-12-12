@@ -62,10 +62,32 @@ fetch(`/api/tests/${testId}`).then(r => r.json()).then(t => {
   // blind + random order so position doesn't bias results
   order = t.versions.map(v => v.idx).sort(() => Math.random() - 0.5);
   $('dots').innerHTML = order.map(() => '<i></i>').join('');
+  if (t.owned && t.listensLeft != null) $('social').textContent = t.expired ? '⏳ This preview has expired' : `⏳ Only ${t.listensLeft} ${t.listensLeft === 1 ? 'listen' : 'listens'} left before it locks`;
+  if (t.owned && t.expired) { return showLocked('This preview has expired', 'The artist only let the first fans hear it. Follow them on HypeMap so you are early next time.'); }
   $('start').disabled = false;
 }).catch(() => { $('hTitle').textContent = 'No connection'; $('hSub').textContent = 'Check your internet and reload the page.'; });
 
-$('start').onclick = () => {
+// Previews with an owner (docs/accounts-spec.md): ask the server first. It counts the listen and hands out
+// signed audio urls, or says the preview expired (410) / is for followers only (403).
+function showLocked(title, text, login) {
+  $('hTitle').textContent = title; $('hSub').textContent = text;
+  $('start').textContent = login ? 'Log in' : 'Locked';
+  $('start').disabled = !login;
+  $('start').onclick = login ? () => { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; } : null;
+}
+$('start').onclick = async () => {
+  if (test.owned) {
+    $('start').disabled = true;
+    let r;
+    try { r = await fetch(`/api/tests/${testId}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fanId }) }); } catch { r = null; }
+    const res = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) {
+      if (r && r.status === 410) return showLocked('This preview has expired', res.error || '');
+      if (r && r.status === 403) return showLocked('Followers only', res.error || '', res.reason === 'login');
+      $('hSub').textContent = 'No connection. Check your internet and try again.'; $('start').disabled = false; return;
+    }
+    res.audio.forEach((u, i) => { if (test.versions[i]) test.versions[i].audioUrl = u; });
+  }
   show('player');
   load(0);
   order.forEach(v => loadPeaks(v)); // decode waveforms in the background

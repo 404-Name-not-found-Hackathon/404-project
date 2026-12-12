@@ -23,6 +23,12 @@
         <button class="ghost" id="qrFull">⛶ Show QR full screen</button>
         <a class="btn ghost" id="csv" href="#" download>⬇ Export CSV</a>
       </div>
+      <div id="limitBox" class="hidden" style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px">
+          <span id="limitText" class="muted"></span><a href="/studio">Change in Studio →</a></div>
+        <div style="height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px">
+          <div id="limitBar" style="height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--love))"></div></div>
+      </div>
     </div>
   </div>
   <div class="qr-overlay hidden" id="qrOverlay" role="dialog" aria-label="QR code full screen">

@@ -222,4 +222,17 @@ document.addEventListener('click', e => {
 });
 window.addEventListener('resize', () => data && render());
 
-refresh().then(connectLive);
+// Owner only: how many listens this preview has left (docs/accounts-spec.md). Quietly skipped otherwise.
+async function loadLimit() {
+  try {
+    const r = await fetch('/api/me/previews', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const p = (await r.json()).find(x => x.id === testId); if (!p) return;
+    $('limitBox').classList.remove('hidden');
+    $('limitText').textContent = p.maxListens == null ? `${p.listens} listens · no limit`
+      : `${p.listens} of ${p.maxListens} listens used · ${p.expired ? 'expired, new fans can’t listen' : `${p.listensLeft} left`}`;
+    $('limitBar').style.width = p.maxListens ? `${Math.min(100, 100 * p.listens / p.maxListens)}%` : '0';
+  } catch {}
+}
+
+refresh().then(() => { connectLive(); loadLimit(); setInterval(loadLimit, 15000); });
