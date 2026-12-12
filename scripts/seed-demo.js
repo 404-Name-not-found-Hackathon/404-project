@@ -50,11 +50,20 @@ async function seedTest(artistCookie) {
     // full order (best first): the favourite, then the rest by how much fans like them, with some noise
     const ranking = [favorite, ...[0, 1, 2].filter(v => v !== favorite).sort((a, b) => (profile[b].vote + rnd(-0.3, 0.3)) - (profile[a].vote + rnd(-0.3, 0.3)))];
     const fanId = `seed-fan-${t.id}-${f}`;
-    await json(`/api/tests/${t.id}/start`, 'POST', { fanId }); // counts the listen (40 of 50)
+    // counts the listen (40 of 50); the demo fans pressed play as long ago as they listened (a local seed may say so)
+    await json(`/api/tests/${t.id}/start`, 'POST', { fanId, startedAgoSec: Object.values(reached).reduce((a, b) => a + b, 0) + 20 });
     await json(`/api/tests/${t.id}/sessions`, 'POST', { events, reached, ranking, ratings, notes, fanId });
+  }
+  // and three careless ones, so the dashboard shows what "authentic feedback" leaves out
+  for (let f = 0; f < 3; f++) {
+    const fanId = `seed-rush-${t.id}-${f}`;
+    await json(`/api/tests/${t.id}/start`, 'POST', { fanId }); // pressed play and "heard" everything in a second
+    await json(`/api/tests/${t.id}/sessions`, 'POST', { events: [], reached: { 0: DUR, 1: DUR, 2: DUR }, ranking: [2, 1, 0],
+      ratings: { 0: { hook: 5, vocals: 5, production: 5, vibe: 5 }, 1: { hook: 5, vocals: 5, production: 5, vibe: 5 }, 2: { hook: 5, vocals: 5, production: 5, vibe: 5 } }, fanId });
   }
   console.log(`Fan link:          ${BASE}/t/${t.id}`);
   console.log(`Dashboard link:    ${BASE}/d/${t.id}?key=${t.adminKey}`);
+  return t;
 }
 
 async function seedConcert(artistCookie) {
@@ -90,7 +99,13 @@ async function main() {
   const fan = await account('fan@demo.hm', 'Demo Fan', 'listener');
   const me = await (await json('/api/me', 'GET', undefined, artist)).json();
   await json(`/api/artists/${me.user.id}/follow`, 'POST', {}, fan);
-  await seedTest(artist);
+  const ms = await seedTest(artist);
+  // the demo fan reviewed it seriously with "Shorter intro" first: release that version on the dashboard and they get "You called it"
+  const mine = 'seed-demo-fan-0001', heard = { 0: DUR, 1: DUR, 2: DUR - 6 };
+  await json(`/api/tests/${ms.id}/start`, 'POST', { fanId: mine, startedAgoSec: 3 * DUR + 30 }, fan);
+  const r5 = { hook: 5, vocals: 4, production: 5, vibe: 5 }, r4 = { hook: 4, vocals: 4, production: 4, vibe: 3 }, r3 = { hook: 3, vocals: 4, production: 3, vibe: 3 };
+  await json(`/api/tests/${ms.id}/sessions`, 'POST', { fanId: mine, reached: heard, ranking: [1, 0, 2], ratings: { 1: r5, 0: r4, 2: r3 },
+    events: [{ v: 1, t: 9, type: 'love' }, { v: 1, t: 26, type: 'love' }, { v: 0, t: 14, type: 'love' }, { v: 2, t: 20, type: 'drop' }] }, fan);
   await seedExpired(artist);
   const show = await seedConcert(artist);
   // Rewards (docs/rewards-spec.md): a free-ticket offer, and the demo fan one review away from it

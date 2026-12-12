@@ -127,3 +127,6 @@ textarea { resize: vertical; }
 .fan-list .skel { height: 68px; border-radius: 16px; }
 /* genres in the profile panel */
 .st-genres { margin-top: 14px; }
+
+.st-head-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.guest .g-in { color: #6ee7b7; font-weight: 700; font-size: 13px; white-space: nowrap; }

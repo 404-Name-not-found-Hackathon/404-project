@@ -250,3 +250,16 @@ body.state .intro-body { padding-top: 14vh; }
 @keyframes flipLift { 0% { transform: none; } 40% { transform: translateY(-6px) scale(1.03); } 75% { transform: translateY(1px) scale(.995); } 100% { transform: none; } }
 .flip-inner { transition-timing-function: cubic-bezier(.3, 1.25, .5, 1) !important; }
 .flip.on .face { box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+
+/* The questions about the track are the focus: centred, larger, in the headline face */
+.rate-body, .vote-body { text-align: center; }
+.rate-body > .eyebrow, .vote-body > .eyebrow { margin-bottom: 8px; }
+#rateTitle, #question { font-family: var(--font-display, inherit); font-size: clamp(28px, 7.6vw, 40px); line-height: 1.08; letter-spacing: -.025em;
+  max-width: 16ch; margin-left: auto; margin-right: auto; text-wrap: balance; }
+.rate-body .small-lead, .rank-hint { max-width: 34ch; margin-left: auto; margin-right: auto; }
+.rate-row { padding: 20px 16px 16px; margin-bottom: 12px; text-align: center; }
+.rate-label { flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin-bottom: 16px; }
+.rate-label b { font-family: var(--font-display, inherit); font-size: clamp(21px, 5.8vw, 26px); letter-spacing: -.015em; }
+.rate-label small { font-size: 15px; }
+.stars button { height: 54px; font-size: 19px; font-weight: 800; }
+.ranklist { text-align: left; }

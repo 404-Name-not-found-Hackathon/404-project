@@ -3,7 +3,7 @@
 Shared contract for the rewards issues (backend @duxv, fan pages @CatalinMnd, artist side @xnabber). Build against this; change it only in a PR that tags the other two.
 
 ## The idea
-Listeners earn **points** for real reviews: blind track tests and concert reviews. Artists and venues offer **free tickets** for their shows as rewards. A listener with enough points claims a ticket, or the artist **gives one by hand** to their most loyal fans (the studio's Top fans list). Everyone with a ticket is on the artist's **guest list**; there is no scanning at the door. Artists get more and better reviews; fans get to see the show for free.
+Listeners earn **points** for real reviews: blind track tests and concert reviews. Artists and venues offer **free tickets** for their shows as rewards. A listener with enough points claims a ticket, or the artist **gives one by hand** to their most loyal fans (the studio's Top fans list). Every ticket has a **QR code** on the fan's phone; at the door the artist scans it once on `/check` (the guest list in the studio shows who is in). Artists get more and better reviews; fans get to see the show for free.
 
 ## Earning points (logged-in listeners only)
 | Action | Points | Condition |
@@ -38,7 +38,7 @@ Rewards make people answer, but they also tempt some to click through just for p
 ```js
 db.points  = { [userId]: [{ id, at, kind: 'track' | 'concert' | 'claim' | 'refund', ref, points, note }] }  // append-only; balance = sum
 db.rewards = { [rewardId]: { id, ownerId, concertId | null, title, description, cost, stock, claimed, expiresAt, createdAt, active } }
-db.vouchers = { [code]: { code, rewardId, userId, status: 'issued' | 'cancelled', gifted?: true, issuedAt } }   // gifted: given by the artist, no points spent
+db.vouchers = { [code]: { code, rewardId, userId, status: 'issued' | 'redeemed' | 'cancelled', gifted?: true, issuedAt, redeemedAt } }   // gifted: given by the artist, no points spent
 // existing objects get:
 concert.ownerId            // artist who created the show while logged in (null for old shows)
 review.userId              // on concert reviews, like test sessions already have
@@ -57,6 +57,7 @@ review.userId              // on concert reviews, like test sessions already hav
 | `POST` | `/api/rewards/:id/give` | owner | `{userId}` (a fan account) → `201 {voucher, userName, reward}`; no points; `410` none left, `409` already has it |
 | `POST` | `/api/rewards/:id/claim` | listener | → `201 {voucher, balance}`; `402` not enough points, `410` out of stock or expired, `409` already has a voucher for this reward |
 | `GET` | `/api/me/vouchers` | listener | `[{code, status, gifted, reward, issuedAt}]` |
+| `POST` | `/api/vouchers/:code/redeem` | reward owner | checks the ticket in at the door → `{ok, voucher, listenerName, avatarUrl, gifted}`; `409` already used (with `redeemedAt`) or given back, `404` not your tickets |
 | `POST` | `/api/vouchers/:code/revoke` | reward owner | takes a ticket back (points refunded if the fan paid); `409` already taken back |
 | `POST` | `/api/vouchers/:code/cancel` | listener (before use) | points refunded (`refund` entry), stock back |
 
@@ -68,7 +69,7 @@ Claiming is all-or-nothing: check balance, stock and expiry, then write the `cla
 - `GET /api/me/concerts` (artist): `[{id, artist, venue, date, reviews, dashboardUrl}]`, for the studio's offer form. Shows created while logged in as an artist get `ownerId`; the owner opens `/api/concerts/:id/results` without `?key=`.
 - The concert results add `reviewsFromAccounts` (reviews that could earn points).
 - One concert review per account (`409` from any device), like track tests.
-- No QR and no door scanner: the guest list in the studio (with "Copy names for the door") is what the venue checks.
+- A ticket's QR encodes `<origin>/check?code=<CODE>`, so the artist's phone camera opens the door check with the code. `claim`, `give` and `/api/me/vouchers` return `qr: '/qr.svg?data=…'`.
 - `POST /api/dev/points {email, points}` is **local development only** (`404` in production and from outside localhost). The seed uses it to give `fan@demo.hm` 85 points "from earlier days", one review away from the 100-point ticket.
 
 ## Pages

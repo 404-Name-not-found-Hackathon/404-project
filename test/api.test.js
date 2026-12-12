@@ -330,7 +330,7 @@ async function threeVersionTest() {
 }
 test('ranking: valid, invalid, old client with favorite only', async () => {
   const t = await threeVersionTest();
-  const send = (fanId, body) => post(`/api/tests/${t.id}/sessions`, { fanId, events: [], reached: {}, ...body });
+  const send = (fanId, body) => post(`/api/tests/${t.id}/sessions`, { fanId, events: [], reached: { 0: 60, 1: 60, 2: 60 }, ...body });
   for (const bad of [[0, 0, 1], [0, 1], [0, 1, 3], [0, 1, 2, 2], ['0', 1, 2], 'nope', [0, 1, -1]])
     assert.strictEqual((await send('rank-bad-fan', { ranking: bad })).status, 400, JSON.stringify(bad));
   assert.strictEqual((await send('rank-fan-001', { ranking: [2, 0, 1], favorite: 0 })).status, 201);
@@ -551,11 +551,17 @@ test('rewards: create, list, claim (402/410/409), last ticket, cancel refunds, n
   assert.deepStrictEqual(statuses, [201, 410], 'only one fan gets the last ticket');
   const winner = ra.status === 201 ? a : b, win = await (ra.status === 201 ? ra : rb).json();
   assert.match(win.voucher.code, /^[A-HJ-NP-Z2-9]{8}$/); assert.strictEqual(win.balance, 0);
-  assert.strictEqual(win.qr, undefined, 'no QR: no scanning at the door');
+  assert.match(decodeURIComponent(win.qr), /\/check\?code=/, 'the QR opens the door check');
   assert.strictEqual((await as(winner.cookie, `/api/rewards/${rw.id}/claim`, 'POST', {})).status, 410);
   const vs = await (await as(winner.cookie, '/api/me/vouchers')).json();
   assert.strictEqual(vs[0].status, 'issued');
-  assert.strictEqual((await as(art.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {})).status, 404, 'the door scanner is gone');
+  // door: only the artist who gave it, once
+  assert.strictEqual((await as(other.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {})).status, 404);
+  const door = await as(art.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {});
+  assert.strictEqual(door.status, 200); assert.strictEqual((await door.json()).listenerName, winner.user.name);
+  const again = await as(art.cookie, `/api/vouchers/${win.voucher.code.toLowerCase()}/redeem`, 'POST', {});
+  assert.strictEqual(again.status, 409); assert.ok((await again.json()).redeemedAt);
+  assert.strictEqual((await as(art.cookie, `/api/vouchers/${win.voucher.code}/revoke`, 'POST', {})).status, 409, 'a used ticket cannot be taken back');
   // cancel: a second reward, claimed then given back
   const rw2 = await (await as(art.cookie, '/api/rewards', 'POST', { title: 'Poster', cost: 20, stock: 5 })).json();
   const loser = winner === a ? b : a;
@@ -786,4 +792,68 @@ test('profile photo: upload, shown on profile/preview/listeners, replaced, remov
   r = await as(artist.cookie, '/api/me/avatar', 'DELETE');
   assert.strictEqual((await r.json()).user.avatarUrl, null);
   assert.strictEqual((await fetch(`${BASE}/avatars/../db.json`)).status, 404);
+});
+
+async function readyTest() {
+  const t = await threeVersionTest();
+  for (let v = 0; v < 3; v++)
+    await fetch(`${BASE}/api/tests/${t.id}/versions/${v}/audio?key=${t.adminKey}&duration=60`, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.alloc(64) });
+  return t;
+}
+test('trust: careless or rushed reviews are left out of the numbers (all=1 shows them), with the reasons', async () => {
+  const t = await readyTest();
+  const good = fanId => post(`/api/tests/${t.id}/sessions`, { fanId, events: [], reached: { 0: 60, 1: 60, 2: 60 }, ranking: [0, 1, 2] });
+  await good('trust-fan-0001'); await good('trust-fan-0002');
+  await post(`/api/tests/${t.id}/sessions`, { fanId: 'trust-fan-0003', events: [], reached: {}, ranking: [2, 1, 0] }); // heard nothing
+  // rushed: pressed play, then "heard" 3 minutes in 1 second
+  await post(`/api/tests/${t.id}/start`, { fanId: 'trust-fan-0004' });
+  const r4 = await post(`/api/tests/${t.id}/sessions`, { fanId: 'trust-fan-0004', events: [], reached: { 0: 60, 1: 60, 2: 60 }, ranking: [2, 1, 0] });
+  assert.strictEqual(r4.status, 201);
+  const res = await (await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}`)).json();
+  assert.deepStrictEqual([res.trust.total, res.trust.authentic, res.trust.excluded, res.trust.share], [4, 2, 2, 50]);
+  assert.strictEqual(res.trust.why['too-fast'], 1);
+  assert.strictEqual(res.versions[0].votes, 2); assert.strictEqual(res.versions[2].votes, 0, 'untrusted votes are not counted');
+  const all = await (await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}&all=1`)).json();
+  assert.strictEqual(all.versions[2].votes, 2); assert.strictEqual(all.trust.showingAll, true);
+});
+
+test('live taps: relayed to the dashboard stream only after play, rate limited, never stored', async () => {
+  const t = await readyTest();
+  assert.strictEqual((await post(`/api/tests/${t.id}/tap`, { fanId: 'live-fan-0001', v: 0, t: 3, type: 'love' })).status, 403, 'press play first');
+  await post(`/api/tests/${t.id}/start`, { fanId: 'live-fan-0001' });
+  const ctl = new AbortController(), got = [];
+  const stream = await fetch(`${BASE}/api/tests/${t.id}/stream?key=${t.adminKey}`, { signal: ctl.signal });
+  const reader = stream.body.getReader(), dec = new TextDecoder();
+  const reading = (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) break; got.push(dec.decode(value)); } } catch {} })();
+  await new Promise(r => setTimeout(r, 100));
+  assert.strictEqual((await post(`/api/tests/${t.id}/tap`, { fanId: 'live-fan-0001', v: 1, t: 12.34, type: 'love' })).status, 204);
+  assert.strictEqual((await post(`/api/tests/${t.id}/tap`, { fanId: 'live-fan-0001', v: 1, t: 12.5, type: 'love' })).status, 429, 'too soon');
+  assert.strictEqual((await post(`/api/tests/${t.id}/tap`, { fanId: 'live-fan-0001', v: 9, t: 1, type: 'love' })).status, 400);
+  await new Promise(r => setTimeout(r, 150)); ctl.abort(); await reading;
+  const text = got.join('');
+  assert.match(text, /event: tap\ndata: \{"v":1,"t":12.3,"type":"love","listening":1\}/);
+  const res = await (await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}`)).json();
+  assert.strictEqual(res.trust.total, 0, 'taps alone are not a review');
+});
+
+test('released: fans who ranked it #1 (trusted, logged in) get +25 and a "you called it"; once only', async () => {
+  const art = await signup('artist', 'Release Artist');
+  const t = await (await as(art.cookie, '/api/tests', 'POST', { title: 'Comet', versionCount: 2, labels: ['Dark', 'Bright'] })).json();
+  const right = await signup('listener', 'Right Fan'), wrong = await signup('listener', 'Wrong Fan');
+  await as(right.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'rel-fan-0001', reached: { 0: 60, 1: 60 }, ranking: [1, 0] });
+  await as(wrong.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'rel-fan-0002', reached: { 0: 60, 1: 60 }, ranking: [0, 1] });
+  const before = (await (await as(right.cookie, '/api/me/points')).json()).balance;
+  assert.strictEqual((await as(right.cookie, `/api/tests/${t.id}/release`, 'POST', { version: 1 })).status, 404, 'only the artist');
+  assert.strictEqual((await as(art.cookie, `/api/tests/${t.id}/release`, 'POST', { version: 5 })).status, 400);
+  const r = await (await as(art.cookie, `/api/tests/${t.id}/release`, 'POST', { version: 1 })).json();
+  assert.strictEqual(r.calledIt, 1); assert.strictEqual(r.label, 'Bright');
+  assert.strictEqual((await as(art.cookie, `/api/tests/${t.id}/release`, 'POST', { version: 0 })).status, 409, 'once');
+  assert.strictEqual((await (await as(right.cookie, '/api/me/points')).json()).balance, before + 25);
+  const news = await (await as(right.cookie, '/api/me/news')).json();
+  assert.strictEqual(news[0].kind, 'called-it'); assert.strictEqual(news[0].label, 'Bright'); assert.strictEqual(news[0].seen, false);
+  await as(right.cookie, '/api/me/news/seen', 'POST', {});
+  assert.strictEqual((await (await as(right.cookie, '/api/me/news')).json())[0].seen, true);
+  assert.deepStrictEqual(await (await as(wrong.cookie, '/api/me/news')).json(), []);
+  const res = await (await as(art.cookie, `/api/tests/${t.id}/results`)).json();
+  assert.strictEqual(res.test.released.v, 1);
 });

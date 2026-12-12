@@ -106,6 +106,19 @@ html.modal-open { overflow: hidden; }
 .ticket { display: flex; align-items: stretch; border-radius: 18px; overflow: hidden; border: 1px solid rgba(255, 209, 102, .3);
   background: linear-gradient(135deg, rgba(255, 77, 109, .12), rgba(255, 209, 102, .08)) , var(--panel); }
 .tk-stub { display: grid; place-items: center; width: 64px; flex: none; font-size: 28px; border-right: 2px dashed rgba(255, 209, 102, .35); }
+body .tk-qr { flex: none; display: grid; place-items: center; width: 108px; min-height: 108px; padding: 10px !important; border: 0; border-right: 2px dashed rgba(255, 209, 102, .35) !important;
+  border-radius: 0 !important; background: transparent !important; box-shadow: none !important; cursor: pointer; font-size: 30px; }
+.tk-qr img { width: 84px; height: 84px; background: #fff; border-radius: 10px; padding: 4px; }
+.tk-qr:disabled { cursor: default; opacity: .45; }
+.ticket.used { opacity: .7; border-color: var(--line); }
+.tk-main code { margin-top: 4px; font: 13px ui-monospace, Menlo, monospace; letter-spacing: .12em; color: var(--muted); }
+.tk-full { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 20px; background: rgba(5, 4, 12, .9); backdrop-filter: blur(8px); }
+.tk-sheet { width: min(420px, 100%); display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 24px; border-radius: 24px; background: #fff; color: #111; }
+.tk-sheet b { font-size: 20px; font-family: var(--font-display, inherit); }
+.tk-sheet span, .tk-sheet p { color: #555; margin: 0; font-size: 15px; }
+.tk-sheet img { width: min(320px, 78vw); height: auto; aspect-ratio: 1; margin: 10px 0; }
+.tk-sheet code { font: 700 22px ui-monospace, Menlo, monospace; letter-spacing: .2em; }
+.tk-sheet button { margin-top: 8px; width: 100%; justify-content: center; }
 .tk-main { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; min-width: 0; }
 .tk-main b { font-size: 17px; }
 .tk-main span, .tk-main small { color: var(--muted); font-size: 14px; }
@@ -127,3 +140,14 @@ html.modal-open { overflow: hidden; }
 .gtag.hit { color: var(--accent); border-color: rgba(255, 209, 102, .45); background: rgba(255, 209, 102, .08); }
 .phead .gtags { margin-top: 8px; }
 .recs-head .small-btn { min-height: 44px; padding: 0 16px; font-size: 14px; }
+
+/* "You called it" (feed.js) */
+.called-it { display: grid; gap: 10px; margin: 0 0 18px; }
+.ci-card { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 18px; border: 1px solid rgba(255, 209, 102, .45);
+  background: linear-gradient(120deg, rgba(255, 209, 102, .16), rgba(255, 77, 109, .14)), var(--panel); }
+.ci-card.seen { border-color: var(--line); background: var(--panel); }
+.ci-card > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ci-card b { font-size: 18px; }
+.ci-card span { color: var(--muted); font-size: 15px; }
+.ci-em { font-size: 34px; }
+.ci-card em { font-style: normal; font-weight: 800; color: var(--accent); font-size: 18px; }
