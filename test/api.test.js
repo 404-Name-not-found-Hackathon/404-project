@@ -733,12 +733,10 @@ test('chat: falls back to a rules answer (and plan) when DeepSeek is down', asyn
   assert.ok(/Punctele/.test(b.text)); assert.strictEqual(b.plan, undefined);
 });
 
-test('chat: fans get no assistant; visitors get the guest mode', async () => {
+test('chat: only logged-in artists get the assistant (fans 403, visitors 401)', async () => {
   const fan = await signup('listener', 'Fan Test');
   assert.strictEqual((await as(fan.cookie, '/api/assistant/chat', 'POST', { messages: [{ role: 'user', content: 'hi' }] })).status, 403);
-  mockChat = 'HypeMap is **for artists**.';
-  const g = await chat(null, [{ role: 'user', content: 'what is this?' }]);
-  assert.strictEqual(g.done.mode, 'guest'); assert.ok(mockLast.messages[0].content.includes('Not logged in'));
+  assert.strictEqual((await as(null, '/api/assistant/chat', 'POST', { messages: [{ role: 'user', content: 'what is this?' }] })).status, 401);
 });
 
 test('chat: artist context has real stats and the page they are on', async () => {

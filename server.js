@@ -1238,13 +1238,14 @@ async function handle(req, res) {
   // ---------- HypeMap AI chat pop-up (artists, and visitors who are not logged in; not fans): streamed markdown; setup requests become draft plans ----------
   // Response: newline-delimited JSON events {t:'delta',text} ... {t:'plan',plan} {t:'next',items} {t:'done',source} | {t:'error',error}
   if (req.method === 'POST' && p === '/api/assistant/chat') {
-    if (me && me.role !== 'artist') return send(res, 403, { error: 'HypeMap AI is for artists' });
+    if (!me) return send(res, 401, { error: 'Log in as an artist to use HypeMap AI' });
+    if (me.role !== 'artist') return send(res, 403, { error: 'HypeMap AI is for artists' });
     const b = await readJson(req);
     const messages = Chat.cleanMessages(b.messages);
     if (!messages) return send(res, 400, { error: 'Send the conversation, ending with your message' });
     if (overLimit('chat', req, me) || (me && overLimitAccount('chat', me))) return tooMany(res, 'AI messages');
-    const mode = me ? 'artist' : 'guest';
-    const opts = { mode, ctx: mode === 'artist' ? assistantContext(me) : null, contextText: chatContextText(me, String(b.page || '').slice(0, 200)) };
+    const mode = 'artist';
+    const opts = { mode, ctx: assistantContext(me), contextText: chatContextText(me, String(b.page || '').slice(0, 200)) };
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
     const ev = o => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
     const ac = new AbortController();
