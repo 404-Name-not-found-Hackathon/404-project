@@ -92,3 +92,9 @@ Adds demo accounts, all with password `demo1234`: `artist@demo.hm` (owns the dem
 - The page crops the photo to a centred square and shrinks it to 256×256 WebP (JPEG on Safari) before uploading (`public/avatar.js`, `HMAvatar.choose()`). `HMAvatar.html(user, size)` draws the photo, or the first letter when there is none.
 - Where it's changed: Studio → Profile (artists), the top of `/feed` (fans). The photo in the top nav links there.
 - Demo accounts get illustrated, abstract avatars (`scripts/demo-avatars.js`, never photos of real people) from `npm run seed:avatars`, which `seed`, `seed:showcase` and `SEED_SHOWCASE=1` also run. It only fills accounts that have no photo, and leaves about 1 in 7 fans without one.
+
+## What fans rate, skipping, reviewed status
+- Each preview has `criteria`: which of `hook`, `vocals`, `production`, `vibe` fans rate (1–5). New previews default to `["hook", "vibe"]`; `[]` means no rating step at all. Previews made before this have no `criteria` field and keep all four. Set it on `POST /api/tests`, change it with `PATCH /api/tests/:id` (owner); the AI assistant can set it too. Ratings for criteria the preview doesn't ask for are dropped, and the dashboard only shows the asked ones. With `[]`, fans still get the full rating bonus in points.
+- Fan page: **Skip ⏭** in the top bar ends the version where the fan is (it counts as a drop-off there) and goes to the next one without rating. With no criteria, "Rate it" becomes "Next version" / "Continue to vote".
+- After the review: **← Back to my feed** for logged-in listeners, **← Back to HypeMap** (`/`) for everyone else.
+- `/api/feed` and `/api/artists/:id` previews have `mine`: `"reviewed"` (this account voted), `"started"` (pressed play, no vote yet) or `null`. Pages show **✓ Reviewed → See results** and **▶ Not finished → Finish**; a reviewed preview stays clickable after it expires, to see the results.

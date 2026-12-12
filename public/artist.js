@@ -33,10 +33,11 @@
   function renderPreviews() {
     $('pvTitle').classList.remove('hidden');
     $('previews').innerHTML = data.previews.length ? data.previews.map(p => `
-      <a class="pcard${p.expired ? ' expired' : ''}" href="/t/${esc(p.id)}">
+      <a class="pcard${p.expired && p.mine !== 'reviewed' ? ' expired' : ''}${p.mine === 'reviewed' ? ' reviewed' : ''}" href="/t/${esc(p.id)}">
         <div><h3>“${esc(p.title)}”</h3><span class="by">${p.versions} versions${p.visibility === 'followers' ? ' · followers only' : ''}</span></div>
-        <span class="go">${p.expired ? 'Locked' : 'Listen →'}</span>
-        <div class="badges">${p.expired ? '<span class="chip">Expired</span>' : p.listensLeft != null ? `<span class="chip hot">⏳ ${p.listensLeft} left</span>` : '<span class="chip">Open</span>'}</div></a>`).join('')
+        <span class="go">${p.mine === 'reviewed' ? 'See results →' : p.expired ? 'Locked' : p.mine === 'started' ? 'Finish →' : 'Listen →'}</span>
+        <div class="badges">${p.mine === 'reviewed' ? '<span class="chip ok">✓ Reviewed</span>' : p.mine === 'started' ? '<span class="chip hot">▶ Not finished</span>' : ''}${
+          p.mine === 'reviewed' ? '' : p.expired ? '<span class="chip">Expired</span>' : p.listensLeft != null ? `<span class="chip hot">⏳ ${p.listensLeft} left</span>` : '<span class="chip">Open</span>'}</div></a>`).join('')
       : `<div class="panel empty"><p class="muted">No previews yet. Follow to hear the next one first.</p></div>`;
   }
 
