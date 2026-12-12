@@ -2,6 +2,64 @@
   --bg: #0b0b0f; --panel: #15151c; --line: #2a2a35; --text: #f2f2f5; --muted: #9a9aab;
   --love: #ff4d6d; --drop: #4dabff; --accent: #ffd166; --radius: 14px;
 }
+/* === MOTION: variables (start) ===
+   CONTRACT for issue #28 and its two sibling issues: do not rename these or change their values. */
+:root {
+  --t-fast: 150ms; --t-med: 300ms; --t-slow: 600ms;
+  --ease-out: cubic-bezier(.2,.8,.2,1); --ease-pop: cubic-bezier(.2,1.6,.4,1);
+}
+/* === MOTION: variables (end) === */
+/* === MOTION: system (start) ===
+   Rules for all motion: transform and opacity only, 150-600ms, ease-out, the action never waits for the animation. */
+
+/* The one global reduced-motion block (wording fixed by issue #28). */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* Note for anyone adding motion: the block above does not stop a looping ("infinite") animation, it only makes
+   each cycle .01ms long. Start loops inside @media (prefers-reduced-motion: no-preference), as the shimmer below does. */
+
+/* Press feedback on every button-like element. :where() keeps the specificity at zero, so a component
+   that already has its own press style (for example .tap) keeps it. Add class "pressable" to anything else. */
+:where(button, [role="button"], [role="tab"], .btn, .pressable, input[type="submit"], input[type="button"]) {
+  transition: transform var(--t-fast) var(--ease-out);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+:where(button, [role="button"], [role="tab"], .btn, .pressable, input[type="submit"], input[type="button"]):where(:active):where(:not(:disabled, [aria-disabled="true"])) {
+  transform: scale(.97);
+}
+
+/* Keyboard focus ring. Only added, never removed: browsers without :focus-visible keep their default outline. */
+:is(button, [role="button"], [role="tab"], .btn, .pressable, input[type="submit"], input[type="button"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Loading skeletons: placeholder shapes only, never text inside. The highlight is a pseudo-element moved
+   with transform (a 600ms sweep, then a rest), so nothing but transform is animated. */
+.skel { display: block; position: relative; overflow: hidden; min-height: 12px; border-radius: 8px; background: var(--line); }
+.skel::after {
+  content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .09), transparent);
+  transform: translateX(-100%);
+}
+/* With reduced motion this rule does not exist, so the placeholder is a static soft block. */
+@media (prefers-reduced-motion: no-preference) {
+  .skel::after { animation: skel-sweep 1500ms var(--ease-out) infinite; }
+}
+@keyframes skel-sweep { 40%, 100% { transform: translateX(100%); } }
+.skel-line { height: 14px; margin: 10px 0; }
+.skel-title { height: 30px; width: 60%; margin: 0 0 12px; }
+.skel-block { height: 140px; border-radius: 20px; }
+.skel-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+.skel-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
+/* Group made by HMMotion.skeleton(): it holds its space from the start but only becomes visible after a short
+   delay, so a fast load never flashes a skeleton and a slow one never shifts the layout. */
+.skel-group { opacity: 0; }
+.skel-group.is-on { opacity: 1; transition: opacity var(--t-fast) var(--ease-out); }
+.skel-group:not(.is-on) .skel::after { animation: none; }
+@media (max-width: 600px) { .skel-block { height: 120px; } }
+/* === MOTION: system (end) === */
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
