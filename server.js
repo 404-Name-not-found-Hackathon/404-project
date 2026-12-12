@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { aggregate } = require('./lib/aggregate');
 const { producerNotes } = require('./lib/ai');
-const { analyze, fanReveal, CRITERIA } = require('./lib/analysis');
+const { analyze, fanReveal, CRITERIA, criteriaFor } = require('./lib/analysis');
 const { analyzeConcert, SHOW_CRITERIA, SONG_TAGS } = require('./lib/concert');
 const A = require('./lib/accounts');
 const RW = require('./lib/rewards');
@@ -170,13 +170,21 @@ function canAccess(t, me) {
   if ((t.visibility || 'link') !== 'followers') return true;
   return !!me && (me.id === t.ownerId || follows(me.id, t.ownerId));
 }
+// This viewer's progress on a preview: 'reviewed' (sent a vote), 'started' (pressed play, no vote yet) or null
+function myStatus(t, me) {
+  if (!me) return null;
+  if ((db.sessions[t.id] || []).some(s => s.userId === me.id)) return 'reviewed';
+  if ((t.listens || []).some(l => l.fanKey === `u:${me.id}`)) return 'started';
+  return null;
+}
 // A preview is ready only when every version has its audio file (an interrupted upload stays hidden from fans)
 const isReady = t => t.versions.length > 0 && t.versions.every(v => !!v.file);
 function previewJson(t) {
   const listens = listensOf(t), max = t.maxListens ?? null, owner = t.ownerId && db.users[t.ownerId];
   return { id: t.id, title: t.title, artistId: t.ownerId || null, artistName: owner ? owner.name : t.artist,
     versions: t.versions.length, listens, maxListens: max, listensLeft: max == null ? null : Math.max(0, max - listens),
-    expired: isExpired(t), ready: isReady(t), visibility: t.visibility || 'link', publishedAt: t.publishedAt || t.createdAt };
+    expired: isExpired(t), ready: isReady(t), visibility: t.visibility || 'link', publishedAt: t.publishedAt || t.createdAt,
+    criteria: criteriaFor(t).map(c => c.key) };
 }
 // What this viewer can do with a preview, before they press play: { canListen, reason }
 // reason: 'not-ready' | 'login' | 'not-following' | 'expired' | null. Someone who already started can always finish.
@@ -237,13 +245,15 @@ function createTest(me, b) {
   const ml = parseMaxListens(b.maxListens ?? null);
   if (!ml.ok) return R(400, { error: 'maxListens must be a whole number from 1 to 10000, or null' });
   if (b.visibility != null && !['link', 'followers'].includes(b.visibility)) return R(400, { error: "visibility must be 'link' or 'followers'" });
+  const cr = b.criteria == null ? { ok: true, value: DEFAULT_CRITERIA } : parseCriteria(b.criteria);
+  if (!cr.ok) return R(400, { error: CRITERIA_ERROR });
   const test = {
     id: newId(), adminKey: newId(12), title, artist,
     question: String(b.question || 'Which version would you add to your playlist?').slice(0, 200),
     versions: Array.from({ length: n }, (_, i) => ({ label: String((b.labels || [])[i] || `Version ${'ABC'[i]}`).slice(0, 60), file: null, duration: null })),
     createdAt: Date.now(),
     ownerId: asArtist ? me.id : null, visibility: asArtist ? (b.visibility || 'link') : 'link',
-    maxListens: asArtist ? ml.value : null, listens: [], publishedAt: Date.now(),
+    maxListens: asArtist ? ml.value : null, listens: [], publishedAt: Date.now(), criteria: cr.value,
   };
   test.artist = finalArtist;
   db.tests[test.id] = test; db.sessions[test.id] = []; save();
@@ -312,7 +322,7 @@ function applyPlanActions(me, actions) {
       r = createConcert(me, { artist: me.name, venue: a.venue, date: a.date, setlist: a.setlist });
       if (r.status === 201) { concertIds[a.ref] = r.body.id; r.links = { dashboard: `/cd/${r.body.id}?key=${r.body.adminKey}`, fans: `/c/${r.body.id}`, code: r.body.code }; }
     } else if (a.type === 'create_preview') {
-      r = createTest(me, { title: a.title, versionCount: a.versions, labels: a.labels, question: a.question, visibility: a.visibility, maxListens: a.maxListens });
+      r = createTest(me, { title: a.title, versionCount: a.versions, labels: a.labels, question: a.question, visibility: a.visibility, maxListens: a.maxListens, criteria: a.criteria });
       if (r.status === 201) r.links = { upload: `/studio`, dashboard: `/d/${r.body.id}?key=${r.body.adminKey}`, fans: `/t/${r.body.id}` };
     } else if (a.type === 'update_preview') {
       const t = db.tests[a.previewId];
@@ -321,6 +331,7 @@ function applyPlanActions(me, actions) {
         if (a.title) t.title = a.title;
         if (a.visibility) t.visibility = a.visibility;
         if ('maxListens' in a) t.maxListens = a.maxListens;
+        if (a.criteria) t.criteria = a.criteria;
         save(); r = R(200, previewJson(t)); r.links = { dashboard: `/d/${t.id}?key=${t.adminKey}` };
       }
     } else if (a.type === 'create_reward') {
@@ -338,6 +349,13 @@ function applyPlanActions(me, actions) {
 }
 
 const testForFile = file => Object.values(db.tests).find(t => t.versions.some(v => v.file === file));
+// Which criteria fans rate (subset of hook, vocals, production, vibe; [] = no rating step). New previews: hook + vibe.
+const CRITERIA_KEYS = CRITERIA.map(c => c.key), DEFAULT_CRITERIA = ['hook', 'vibe'];
+function parseCriteria(x) {
+  if (!Array.isArray(x) || x.some(k => !CRITERIA_KEYS.includes(k))) return { ok: false };
+  return { ok: true, value: CRITERIA_KEYS.filter(k => x.includes(k)) };
+}
+const CRITERIA_ERROR = `criteria must be a list from: ${CRITERIA_KEYS.join(', ')} (or [] for no ratings)`;
 function parseMaxListens(x) {
   if (x === null || x === 'never' || x === '') return { ok: true, value: null };
   const n = Number(x);
@@ -346,7 +364,7 @@ function parseMaxListens(x) {
 function publicTest(t, viewer = {}) {
   const owned = !!t.ownerId;
   return {
-    id: t.id, title: t.title, artist: t.artist, question: t.question,
+    id: t.id, title: t.title, artist: t.artist, question: t.question, criteria: criteriaFor(t).map(c => c.key),
     versions: t.versions.map((v, i) => ({ idx: i, audioUrl: v.file && !owned ? `/audio/${v.file}` : null, duration: v.duration })),
     visibility: t.visibility || 'link', expired: isExpired(t), ready: isReady(t),
     ...viewerState(t, viewer.me, viewer.fanKey),
@@ -490,7 +508,7 @@ async function handle(req, res) {
     for (let i = 0; i < nv; i++) {
       const r = (b.ratings || {})[i]; if (!r || typeof r !== 'object') continue;
       const clean = {};
-      for (const c of CRITERIA) if (Number.isInteger(r[c.key]) && r[c.key] >= 1 && r[c.key] <= 5) clean[c.key] = r[c.key];
+      for (const c of criteriaFor(test)) if (Number.isInteger(r[c.key]) && r[c.key] >= 1 && r[c.key] <= 5) clean[c.key] = r[c.key];
       if (Object.keys(clean).length) ratings[i] = clean;
     }
     // Comments pinned to a second of a version: [{ v, t, text, tag }]
@@ -680,7 +698,8 @@ async function handle(req, res) {
   if (req.method === 'GET' && (m = /^\/api\/artists\/([\w-]+)$/.exec(p))) {
     const a = db.users[m[1]];
     if (!a || a.role !== 'artist') return send(res, 404, { error: 'Artist not found' });
-    const previews = testsOwnedBy(a.id).filter(t => isReady(t) && canAccess(t, me)).map(previewJson).sort((x, y) => y.publishedAt - x.publishedAt);
+    const previews = testsOwnedBy(a.id).filter(t => isReady(t) && canAccess(t, me)).map(t => ({ ...previewJson(t), mine: myStatus(t, me) }))
+      .sort((x, y) => y.publishedAt - x.publishedAt);
     return send(res, 200, { artist: userJson(a), followers: followersOf(a.id), following: !!me && follows(me.id, a.id), previews });
   }
   if ((req.method === 'POST' || req.method === 'DELETE') && (m = /^\/api\/artists\/([\w-]+)\/follow$/.exec(p))) {
@@ -698,7 +717,7 @@ async function handle(req, res) {
     if (me.role !== 'listener') return send(res, 403, { error: 'The feed is for listeners' });
     const key = `u:${me.id}`, followed = new Set(db.follows[me.id] || []);
     const items = Object.values(db.tests).filter(t => t.ownerId && followed.has(t.ownerId) && isReady(t) && canAccess(t, me))
-      .map(t => ({ ...previewJson(t), heard: (t.listens || []).some(l => l.fanKey === key) }))
+      .map(t => ({ ...previewJson(t), heard: (t.listens || []).some(l => l.fanKey === key), mine: myStatus(t, me) }))
       .sort((a, b) => (a.expired - b.expired) || (b.publishedAt - a.publishedAt));
     return send(res, 200, items);
   }
@@ -730,7 +749,7 @@ async function handle(req, res) {
       followersTotal: t.ownerId ? followersOf(t.ownerId) : 0 });
   }
 
-  // Owner edits a preview: { maxListens?, visibility?, title? }. Raising the limit re-opens an expired preview.
+  // Owner edits a preview: { maxListens?, visibility?, title?, criteria? }. Raising the limit re-opens an expired preview.
   if (req.method === 'PATCH' && (m = /^\/api\/tests\/([\w-]+)$/.exec(p))) {
     const t = db.tests[m[1]];
     if (!t) return send(res, 404, { error: 'Test not found' });
@@ -740,6 +759,7 @@ async function handle(req, res) {
     if ('maxListens' in b) { const ml = parseMaxListens(b.maxListens); if (!ml.ok) return send(res, 400, { error: 'maxListens must be a whole number from 1 to 10000, or null' }); t.maxListens = ml.value; }
     if (b.visibility != null) { if (!['link', 'followers'].includes(b.visibility)) return send(res, 400, { error: "visibility must be 'link' or 'followers'" }); t.visibility = b.visibility; }
     if (b.title != null) { const title = String(b.title).trim().slice(0, 120); if (!title) return send(res, 400, { error: 'Title cannot be empty' }); t.title = title; }
+    if (b.criteria != null) { const cr = parseCriteria(b.criteria); if (!cr.ok) return send(res, 400, { error: CRITERIA_ERROR }); t.criteria = cr.value; }
     save();
     return send(res, 200, previewJson(t));
   }

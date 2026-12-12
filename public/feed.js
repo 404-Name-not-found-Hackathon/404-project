@@ -23,12 +23,14 @@
     $('feed').innerHTML = items.map(p => {
       const left = p.expired ? '<span class="chip">Expired</span>'
         : p.listensLeft != null ? `<span class="chip hot">⏳ ${p.listensLeft} ${p.listensLeft === 1 ? 'listen' : 'listens'} left</span>` : '';
-      const tag = p.heard ? '<span class="chip ok">✓ You listened</span>' : p.expired ? '' : '<span class="chip">New for you</span>';
+      const done = p.mine === 'reviewed', open = !p.expired || done;
+      const tag = done ? '<span class="chip ok">✓ Reviewed</span>' : p.mine === 'started' ? '<span class="chip hot">▶ Not finished</span>'
+        : p.expired ? '' : '<span class="chip">New for you</span>';
       const fol = p.visibility === 'followers' ? '<span class="chip">Followers only</span>' : '';
-      return `<a class="pcard${p.expired ? ' expired' : ''}" href="/t/${esc(p.id)}" ${p.expired ? 'aria-disabled="true"' : ''}>
+      return `<a class="pcard${!open ? ' expired' : ''}${done ? ' reviewed' : ''}" href="/t/${esc(p.id)}" ${!open ? 'aria-disabled="true"' : ''}>
         <div><h3>“${esc(p.title)}”</h3><span class="by">${esc(p.artistName)} · ${p.versions} versions</span></div>
-        <span class="go">${p.expired ? 'Locked' : p.heard ? 'See results →' : 'Listen →'}</span>
-        <div class="badges">${tag}${left}${fol}</div></a>`;
+        <span class="go">${done ? 'See results →' : p.expired ? 'Locked' : p.mine === 'started' ? 'Finish →' : 'Listen →'}</span>
+        <div class="badges">${tag}${done ? '' : left}${fol}</div></a>`;
     }).join('');
   }
 

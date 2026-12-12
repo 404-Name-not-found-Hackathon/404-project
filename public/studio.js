@@ -106,6 +106,8 @@ function render() {
             <select name="vis"><option value="link"${p.visibility !== 'followers' ? ' selected' : ''}>Anyone with the link</option>
             <option value="followers"${p.visibility === 'followers' ? ' selected' : ''}>Followers only</option></select></div>
         </div>
+        <div class="pv-crit"><label>What fans rate</label><div class="st-chips">${CRIT_CHOICES.map(([k, l]) =>
+          `<label><input type="checkbox" name="crit" value="${k}"${(p.criteria || []).includes(k) ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
         ${p.expired ? '<p class="small muted" style="margin:10px 0 0">Raise the limit to open it again for new listeners.</p>' : ''}
         <button type="submit">Save</button>
       </form>
@@ -133,7 +135,8 @@ $('list').addEventListener('submit', async e => {
   const f = e.target, card = f.closest('.pv'), raw = f.max.value.trim();
   const maxListens = raw === '' ? null : parseInt(raw, 10);
   if (raw !== '' && !(maxListens >= 1 && maxListens <= 10000)) return toast('Use a number from 1 to 10000, or leave it empty');
-  const r = await api(`/api/tests/${card.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ maxListens, visibility: f.vis.value }) });
+  const criteria = [...f.querySelectorAll('[name=crit]:checked')].map(i => i.value);
+  const r = await api(`/api/tests/${card.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ maxListens, visibility: f.vis.value, criteria }) });
   if (!r.ok) return toast(r.data.error || 'Could not save');
   toast('Saved'); loadPreviews();
 });
@@ -197,7 +200,8 @@ $('createForm').onsubmit = async e => {
   msg(''); $('cGo').disabled = true;
   try {
     const r = await api('/api/tests', { method: 'POST', body: JSON.stringify({ title, question: $('cQuestion').value,
-      versionCount: files.length, labels, maxListens, visibility: document.querySelector('[name=vis]:checked').value }) });
+      versionCount: files.length, labels, maxListens, visibility: document.querySelector('[name=vis]:checked').value,
+      criteria: [...document.querySelectorAll('#createForm [name=crit]:checked')].map(i => i.value) }) });
     if (!r.ok) throw new Error(r.data.error);
     for (let i = 0; i < files.length; i++) {
       $('cGo').textContent = `Uploading ${i + 1}/${files.length}…`;
@@ -215,6 +219,9 @@ $('createForm').onsubmit = async e => {
   }
   $('cGo').disabled = false; $('cGo').textContent = 'Publish preview';
 };
+
+// what fans can be asked to rate (the edit panel; the create form has the same choices)
+const CRIT_CHOICES = [['hook', '🪝 Hook'], ['vocals', '🎤 Vocals'], ['production', '🎛️ Production'], ['vibe', '✨ Vibe']];
 
 // ---------- profile ----------
 $('profileForm').onsubmit = async e => {

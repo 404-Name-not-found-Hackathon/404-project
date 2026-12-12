@@ -234,3 +234,8 @@ body.state .intro-body { padding-top: 14vh; }
 
 /* sizes (#26): nothing under 13px */
 .eyebrow { font-size: 13px; }
+
+/* Skip a version (top bar) and "Back to HypeMap" after the review */
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.skip-btn { min-height: 48px; padding: 0 16px; border-radius: 99px; font-size: 15px; font-weight: 700; }
+.home-btn { justify-content: center; min-height: 52px; text-decoration: none; }

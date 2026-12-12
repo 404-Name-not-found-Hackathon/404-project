@@ -85,3 +85,9 @@ Adds demo accounts, all with password `demo1234`: `artist@demo.hm` (owns the dem
 - Signed audio links last about 2 h. When one fails, the page calls `POST /api/tests/:id/start` again: for someone who already started it is free (no new listen, works even after expiry) and returns fresh links. `listen.js` does this on the audio `error` event and resumes at the same second.
 - Abuse limits per client IP (the last `X-Forwarded-For` entry) and per account: 10 new tests, 40 uploads and 5 sign-ups per hour (`429 {rateLimited: true}`), and at most 100 MB of audio per test (`413`). Override with `LIMIT_TESTS_PER_HOUR`, `LIMIT_UPLOADS_PER_HOUR`, `LIMIT_SIGNUPS_PER_HOUR` and `MAX_TEST_MB`. Requests from localhost (seed, tests) are not limited.
 
+
+## What fans rate, skipping, reviewed status
+- Each preview has `criteria`: which of `hook`, `vocals`, `production`, `vibe` fans rate (1–5). New previews default to `["hook", "vibe"]`; `[]` means no rating step at all. Previews made before this have no `criteria` field and keep all four. Set it on `POST /api/tests`, change it with `PATCH /api/tests/:id` (owner); the AI assistant can set it too. Ratings for criteria the preview doesn't ask for are dropped, and the dashboard only shows the asked ones. With `[]`, fans still get the full rating bonus in points.
+- Fan page: **Skip ⏭** in the top bar ends the version where the fan is (it counts as a drop-off there) and goes to the next one without rating. With no criteria, "Rate it" becomes "Next version" / "Continue to vote".
+- After the review: **← Back to my feed** for logged-in listeners, **← Back to HypeMap** (`/`) for everyone else.
+- `/api/feed` and `/api/artists/:id` previews have `mine`: `"reviewed"` (this account voted), `"started"` (pressed play, no vote yet) or `null`. Pages show **✓ Reviewed → See results** and **▶ Not finished → Finish**; a reviewed preview stays clickable after it expires, to see the results.
