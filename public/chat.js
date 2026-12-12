@@ -1,4 +1,4 @@
-// HypeMap AI: the "Ask AI" pop-up for artists and for visitors who are not logged in (not for fans).
+// HypeMap AI: the "Ask AI" pop-up. Only for artists who are logged in: fans and visitors never see it.
 // Answers stream in and are rendered as safe markdown. Suggestions: as buttons when the chat is empty, in the 💡 menu
 // at any time, and as follow-up chips after every answer. Artists get plan cards with Review / Apply.
 // Ctrl/⌘+K opens it. No libraries.
@@ -336,9 +336,11 @@
     }
   });
 
+  let started = false;
   function start(user) {
-    me = user; mode = !me ? 'guest' : me.role === 'artist' ? 'artist' : 'fan';
-    if (mode === 'fan') return; // fans don't get the assistant: it is for artists (and visitors deciding to sign up)
+    if (started || !user || user.role !== 'artist') return; // only logged-in artists get the assistant
+    started = true;
+    me = user; mode = 'artist';
     const who = me ? me.id : 'guest';
     if (state.who && state.who !== who) state.messages = []; // a different account: start fresh
     state.who = who; persist();
@@ -352,6 +354,7 @@
       if (!seen) { setTimeout(() => { if (!state.open) hint.hidden = false; }, 1800); setTimeout(() => hideHint(false), 11000); }
     }
   }
-  fetch('/api/me').then(r => (r.ok ? r.json() : {})).then(d => start(d && d.user)).catch(() => start(null));
+  fetch('/api/me').then(r => (r.ok ? r.json() : {})).then(d => start(d && d.user)).catch(() => {});
+  document.addEventListener('hm:me', e => start(e.detail)); // the studio logs in without a reload
   window.HMChat = { open: () => setOpen(true), ask: q => { setOpen(true); ask(q); }, md };
 })();

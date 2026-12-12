@@ -16,7 +16,7 @@ Independent artists release music blind: no label data, no focus groups. HypeMap
 **For artists**
 - **Studio**: upload 2–3 versions (drag & drop), choose who can listen (anyone with the link or followers only), make a preview expire after N listens, and pick **what fans rate** (Hook / Vocals / Production / Vibe, or nothing).
 - **Profile**: photo, bio and up to 3 **genres**, which bring you to fans who like them.
-- **HypeMap AI**: an assistant on every page that explains your stats and sets things up from one sentence ("test Glass Heart, 3 versions, followers only") with a plan you approve.
+- **HypeMap AI** (artists only, when logged in): an assistant on every page that explains your stats and sets things up from one sentence ("test Glass Heart, 3 versions, followers only") with a plan you approve.
 - **Free tickets for loyal fans**: offer guest-list spots for your next show; fans claim them with points, or you give one by hand to your top fans.
 
 **For fans**
@@ -107,7 +107,7 @@ npm test             # unit tests (aggregation + AI notes)
 | | limits | 10 tests, 40 uploads and 5 sign-ups per hour per IP/account (`429`), 100 MB audio per test (`413`); env `LIMIT_*_PER_HOUR`, `MAX_TEST_MB`. Ready / viewer state / `/api/me` details in the spec |
 | | `/api/me/points`, `/api/rewards`, `/api/me/rewards`, `/api/rewards/:id/claim`, `/api/me/vouchers`, `/api/me/fans`, `/api/rewards/:id/give`, `/api/vouchers/:code/redeem`, `/revoke` and `/cancel`, `/api/tests/:id/tap` (live), `/api/tests/:id/release`, `/api/me/news`, `/api/me/concerts` | points for serious reviews (scaled by a quality score), free-ticket batches, tickets given by hand to top fans, guest lists: see [docs/rewards-spec.md](docs/rewards-spec.md). Demo: `fan@demo.hm` has 85 points, the ticket costs 100 |
 | `POST` | `/api/assistant/plans` · `GET /api/assistant/plans/:id` · `POST …/apply` · `POST …/discard` | **AI setup assistant** (artists): a prompt becomes a proposed plan (new preview, preview changes, show, ticket offer, bio) that the artist reviews on `/assistant` and applies. Uses DeepSeek when `DEEPSEEK_API_KEY` is set (model `DEEPSEEK_MODEL`, default `deepseek-flash`), otherwise a rule-based plan. Every action is validated on the server; 20 plans/hour per account |
-| `POST /api/assistant/chat` | HypeMap AI pop-up for everyone (artist / fan / guest mode): `{messages, page}` → streamed NDJSON `delta` / `plan` / `next` / `done`. Artists' setup requests come back as draft plans (Apply on the card). The model sees only the user's own data. `LIMIT_AI_CHAT_PER_HOUR` (60). |
+| `POST /api/assistant/chat` | HypeMap AI pop-up, logged-in artists only (401 for visitors, 403 for fans): `{messages, page}` → streamed NDJSON `delta` / `plan` / `next` / `done`. Artists' setup requests come back as draft plans (Apply on the card). The model sees only the user's own data. `LIMIT_AI_CHAT_PER_HOUR` (60). |
 | `GET` | `/api/health` | `{ok:true}` for the host's health check |
 
 Pages: `/` create · `/t/:id` fan link · `/d/:id?key=…` private dashboard · `/live` create a show · `/c/:id` fan review of a show · `/cd/:id?key=…` show dashboard.
