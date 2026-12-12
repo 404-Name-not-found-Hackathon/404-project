@@ -128,6 +128,30 @@ test('ratings and notes are stored, stats and reveal work', async () => {
   assert.strictEqual(rv.myPick, 1); assert.strictEqual(rv.versions[1].label, 'Mix "B"'); assert.ok(rv.badge.name);
 });
 
+// ---------- what fans rate is up to the artist ----------
+test('rating criteria: default hook + vibe, artist can pick, [] means no ratings, others are ignored', async () => {
+  const def = await newTest();
+  assert.deepStrictEqual((await (await fetch(`${BASE}/api/tests/${def.id}`)).json()).criteria, ['hook', 'vibe']);
+  assert.strictEqual((await post('/api/tests', { artist: 'A', title: 'T', criteria: ['hook', 'lyrics'] })).status, 400);
+
+  // an instrumental: no vocals; ratings for criteria that weren't asked are dropped
+  const inst = await newTest({ criteria: ['vibe', 'production', 'hook'] });
+  assert.deepStrictEqual((await (await fetch(`${BASE}/api/tests/${inst.id}`)).json()).criteria, ['hook', 'production', 'vibe']);
+  await post(`/api/tests/${inst.id}/sessions`, { fanId: 'fan-criteria-1', favorite: 0, reached: { 0: 5, 1: 5 },
+    ratings: { 0: { hook: 4, vocals: 5, production: 3, vibe: 4 }, 1: { hook: 2, vocals: 1 } } });
+  const st = await (await fetch(`${BASE}/api/tests/${inst.id}/stats?key=${inst.adminKey}`)).json();
+  assert.strictEqual(st.ratingsCount, 4);                                   // vocals never counted
+  assert.deepStrictEqual(st.criteria.map(c => c.key), ['hook', 'production', 'vibe']);
+
+  // the owner can change it later, e.g. to no ratings at all
+  const artist = await signup('artist');
+  const own = await preview(artist);
+  let r = await as(artist.cookie, `/api/tests/${own.id}`, 'PATCH', { criteria: [] });
+  assert.deepStrictEqual((await r.json()).criteria, []);
+  assert.strictEqual((await as(artist.cookie, `/api/tests/${own.id}`, 'PATCH', { criteria: 'hook' })).status, 400);
+  assert.deepStrictEqual((await (await fetch(`${BASE}/api/tests/${own.id}`)).json()).criteria, []);
+});
+
 test('delete a test needs the key', async () => {
   const t = await newTest();
   assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}?key=bad`, { method: 'DELETE' })).status, 404);
@@ -672,30 +696,6 @@ test('chat: falls back to a rules answer (and plan) when DeepSeek is down', asyn
   mockFail = false;
   assert.strictEqual(a.done.source, 'rules'); assert.ok(a.plan); assert.strictEqual(a.plan.actions[0].title, 'Glass Heart'); assert.strictEqual(a.plan.actions[0].visibility, 'followers');
   assert.ok(/Punctele/.test(b.text)); assert.strictEqual(b.plan, undefined);
-});
-
-// ---------- what fans rate is up to the artist ----------
-test('rating criteria: default hook + vibe, artist can pick, [] means no ratings, others are ignored', async () => {
-  const def = await newTest();
-  assert.deepStrictEqual((await (await fetch(`${BASE}/api/tests/${def.id}`)).json()).criteria, ['hook', 'vibe']);
-  assert.strictEqual((await post('/api/tests', { artist: 'A', title: 'T', criteria: ['hook', 'lyrics'] })).status, 400);
-
-  // an instrumental: no vocals; ratings for criteria that weren't asked are dropped
-  const inst = await newTest({ criteria: ['vibe', 'production', 'hook'] });
-  assert.deepStrictEqual((await (await fetch(`${BASE}/api/tests/${inst.id}`)).json()).criteria, ['hook', 'production', 'vibe']);
-  await post(`/api/tests/${inst.id}/sessions`, { fanId: 'fan-criteria-1', favorite: 0, reached: { 0: 5, 1: 5 },
-    ratings: { 0: { hook: 4, vocals: 5, production: 3, vibe: 4 }, 1: { hook: 2, vocals: 1 } } });
-  const st = await (await fetch(`${BASE}/api/tests/${inst.id}/stats?key=${inst.adminKey}`)).json();
-  assert.strictEqual(st.ratingsCount, 4);                                   // vocals never counted
-  assert.deepStrictEqual(st.criteria.map(c => c.key), ['hook', 'production', 'vibe']);
-
-  // the owner can change it later, e.g. to no ratings at all
-  const artist = await signup('artist');
-  const own = await preview(artist);
-  let r = await as(artist.cookie, `/api/tests/${own.id}`, 'PATCH', { criteria: [] });
-  assert.deepStrictEqual((await r.json()).criteria, []);
-  assert.strictEqual((await as(artist.cookie, `/api/tests/${own.id}`, 'PATCH', { criteria: 'hook' })).status, 400);
-  assert.deepStrictEqual((await (await fetch(`${BASE}/api/tests/${own.id}`)).json()).criteria, []);
 });
 
 // ---------- profile photos ----------
