@@ -1,0 +1,71 @@
+# Spec: accounts, follows, feed and expiring previews
+
+The shared contract for issues #13 (backend), #14 (design + listener pages) and #15 (artist studio). Build against this so the three parts fit together. Change it only in a PR that tags the other two.
+
+## The idea in one paragraph
+Artists and listeners have accounts. Listeners **follow** artists. When an artist publishes a **preview** (a test with 2–3 versions of an unreleased track), it shows up in the feed of their followers. A preview **expires after N listens** chosen by the artist (for example 50): after that nobody new can hear it and the audio is no longer served. It makes previews exclusive ("only the first 50 fans hear it") and keeps unreleased music from leaking. Anonymous fan links (`/t/:id`) keep working as today unless the artist limits the preview to followers.
+
+## Data (in `db`, saved in `data/db.json`)
+```js
+db.users = {
+  [userId]: { id, role: 'artist' | 'listener', email, name, bio: '',
+              passwordHash, passwordSalt, createdAt }      // email stored lowercased, unique
+}
+db.authSessions = { [token]: { userId, expiresAt } }      // token = 32 random bytes, base64url
+db.follows = { [listenerId]: [artistId, ...] }
+
+// existing db.tests[id] gets new optional fields (old tests: all null / defaults)
+test.ownerId      // artist userId, null for tests made without an account
+test.visibility   // 'link' (anyone with /t/:id, default) | 'followers' (logged-in followers only)
+test.maxListens   // number 1..10000, or null = never expires
+test.listens      // [{ fanKey, at }]  one entry per distinct listener who STARTED the preview
+test.publishedAt
+```
+A **listen** = a distinct listener starting the preview (`fanKey` = `u:<userId>` when logged in, else `f:<fanId>`). The same person starting again doesn't count twice. Someone who already started can finish even if the limit is reached meanwhile.
+
+**Expired** = `maxListens != null && listens.length >= maxListens`.
+
+## Auth
+- Passwords: `crypto.scrypt` with a 16-byte random salt, compare with `crypto.timingSafeEqual`. Minimum 8 characters.
+- Session cookie `hm_session`: `HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`, plus `Secure` when the request came over HTTPS (`x-forwarded-proto: https` on Fly).
+- Login rate limit: max 10 failed attempts per email per 15 minutes → `429`.
+- Never return `passwordHash`, `passwordSalt` or `email` of other users.
+- The old `?key=adminKey` links keep working. A logged-in owner can open their dashboard without the key.
+
+## API
+| Method | Route | Body / result |
+|---|---|---|
+| `POST` | `/api/auth/register` | `{email, password, name, role}` → `201 {user}` + cookie. `409` email taken |
+| `POST` | `/api/auth/login` | `{email, password}` → `{user}` + cookie. `401` wrong, `429` too many |
+| `POST` | `/api/auth/logout` | clears cookie |
+| `GET` | `/api/me` | `{user}` or `401`. User = `{id, role, name, bio}` (+ `email` for yourself) |
+| `PATCH` | `/api/me` | `{name?, bio?}` |
+| `GET` | `/api/artists?q=` | `[{id, name, bio, followers, previews}]`, search by name, max 20 |
+| `GET` | `/api/artists/:id` | `{artist, followers, following: bool, previews: [preview]}` (only previews you can see) |
+| `POST` / `DELETE` | `/api/artists/:id/follow` | listener only → `{following, followers}` |
+| `GET` | `/api/feed` | listener: `[preview]` from followed artists, newest first, not expired ones first, plus `heard: bool` |
+| `GET` | `/api/me/previews` | artist: their tests with `dashboardUrl`, `listens`, `maxListens`, `expired`, `sessions` |
+| `POST` | `/api/tests` | as today; when logged in as artist also sets `ownerId`, and accepts `visibility`, `maxListens` |
+| `PATCH` | `/api/tests/:id` | owner only: `{maxListens?, visibility?, title?}` (raising the limit re-opens an expired preview) |
+| `POST` | `/api/tests/:id/start` | fan starts listening → `{listensLeft, audio: [urls]}` or `403` (followers only), `410` expired |
+
+`preview` = `{id, title, artistId, artistName, versions: n, listens, maxListens, listensLeft, expired, visibility, publishedAt}`.
+
+## Audio protection
+Today `/audio/<file>` is public forever. For previews with an owner:
+- `/api/tests/:id/start` returns per-listener audio urls with a signed token: `/audio/<file>?t=<hmac(file + fanKey + expiry)>` valid ~2 hours (HMAC with a server secret `AUDIO_SECRET`, generated and saved in `data/` if not set).
+- `/audio/<file>` without a valid token → `403` for owned tests; `410` once the preview is expired, except for the owner.
+- Old tests without `ownerId` keep the current behaviour, so the seed and existing links still work.
+
+## Pages
+| Path | Who | Owner |
+|---|---|---|
+| `/signup`, `/login` | everyone; role picker (I make music / I listen) | @CatalinMnd |
+| `/feed` | listener home: previews from followed artists, "N listens left" badge, expired ones greyed | @CatalinMnd |
+| `/a/:id` | artist profile: name, bio, followers, Follow button, previews | @CatalinMnd |
+| `/t/:id` | existing listen page: calls `/start` first; shows "This preview has expired" or "Followers only, log in" | @CatalinMnd |
+| `/studio` | artist home: my previews with listens meter, create new (with expiry + visibility), edit limit, dashboard links | @xnabber |
+| top nav on every page | logo, Feed/Studio, profile, log out; collapses on phones | @CatalinMnd |
+
+## Seed (`npm run seed`)
+Adds demo accounts, all with password `demo1234`: `artist@demo.hm` (owns the demo previews, one with `maxListens: 50`, one already expired), `fan@demo.hm` (follows the artist). Prints them.
