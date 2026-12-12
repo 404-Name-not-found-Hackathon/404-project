@@ -7,6 +7,7 @@
     "start": "node server.js",
     "seed": "node scripts/seed-demo.js",
     "seed:showcase": "node scripts/seed-showcase.js",
+    "seed:avatars": "node scripts/seed-avatars.js",
     "test": "node --test"
   },
   "engines": { "node": ">=18" },

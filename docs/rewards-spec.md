@@ -3,7 +3,7 @@
 Shared contract for the rewards issues (backend @duxv, fan pages @CatalinMnd, artist side @xnabber). Build against this; change it only in a PR that tags the other two.
 
 ## The idea
-Listeners earn **points** for real reviews: blind track tests and concert reviews. Artists and venues offer **free tickets** for their shows as rewards. A listener with enough points claims a ticket and gets a **voucher with a QR code**; at the door the artist scans it once. Artists get more and better reviews; fans get to see the show for free.
+Listeners earn **points** for real reviews: blind track tests and concert reviews. Artists and venues offer **free tickets** for their shows as rewards. A listener with enough points claims a ticket, or the artist **gives one by hand** to their most loyal fans (the studio's Top fans list). Everyone with a ticket is on the artist's **guest list**; there is no scanning at the door. Artists get more and better reviews; fans get to see the show for free.
 
 ## Earning points (logged-in listeners only)
 | Action | Points | Condition |
@@ -38,7 +38,7 @@ Rewards make people answer, but they also tempt some to click through just for p
 ```js
 db.points  = { [userId]: [{ id, at, kind: 'track' | 'concert' | 'claim' | 'refund', ref, points, note }] }  // append-only; balance = sum
 db.rewards = { [rewardId]: { id, ownerId, concertId | null, title, description, cost, stock, claimed, expiresAt, createdAt, active } }
-db.vouchers = { [code]: { code, rewardId, userId, status: 'issued' | 'redeemed' | 'cancelled', issuedAt, redeemedAt } }
+db.vouchers = { [code]: { code, rewardId, userId, status: 'issued' | 'cancelled', gifted?: true, issuedAt } }   // gifted: given by the artist, no points spent
 // existing objects get:
 concert.ownerId            // artist who created the show while logged in (null for old shows)
 review.userId              // on concert reviews, like test sessions already have
@@ -52,10 +52,12 @@ review.userId              // on concert reviews, like test sessions already hav
 | `GET` | `/api/rewards?artist=` | anyone | active rewards with stock left: `[{id, title, description, cost, left, artistId, artistName, concert: {venue, date} \| null, expiresAt}]` |
 | `POST` | `/api/rewards` | artist | `{title, description?, concertId?, cost (20–1000, default 100), stock (1–500), expiresAt?}` → `201 reward` |
 | `PATCH` | `/api/rewards/:id` | owner | `{stock?, active?, cost?}` |
-| `GET` | `/api/me/rewards` | artist | my rewards with `claimed`, `redeemed` and the list of vouchers (listener name, status, time) |
-| `POST` | `/api/rewards/:id/claim` | listener | → `201 {voucher, qr: '/qr.svg?data=…', balance}`; `402` not enough points, `410` out of stock or expired, `409` already has a voucher for this reward |
-| `GET` | `/api/me/vouchers` | listener | `[{code, status, reward, issuedAt, redeemedAt}]` |
-| `POST` | `/api/vouchers/:code/redeem` | reward owner | → `{ok, voucher, listenerName}`; `409` already used (with `redeemedAt`), `404` unknown or not your reward |
+| `GET` | `/api/me/rewards` | artist | my rewards with `claimed` and the guest list (`vouchers`: userId, userName, avatarUrl, gifted, status, time) |
+| `GET` | `/api/me/fans` | artist | top fans (accounts that reviewed my tracks/shows), most loyal first: `[{id, name, avatarUrl, follower, tracks, shows, quality, lastAt, score, tickets}]` |
+| `POST` | `/api/rewards/:id/give` | owner | `{userId}` (a fan account) → `201 {voucher, userName, reward}`; no points; `410` none left, `409` already has it |
+| `POST` | `/api/rewards/:id/claim` | listener | → `201 {voucher, balance}`; `402` not enough points, `410` out of stock or expired, `409` already has a voucher for this reward |
+| `GET` | `/api/me/vouchers` | listener | `[{code, status, gifted, reward, issuedAt}]` |
+| `POST` | `/api/vouchers/:code/revoke` | reward owner | takes a ticket back (points refunded if the fan paid); `409` already taken back |
 | `POST` | `/api/vouchers/:code/cancel` | listener (before use) | points refunded (`refund` entry), stock back |
 
 Session (`POST /api/tests/:id/sessions`) and concert review answers gain `points: {earned, reason, balance}` so the fan page can celebrate.
@@ -66,13 +68,12 @@ Claiming is all-or-nothing: check balance, stock and expiry, then write the `cla
 - `GET /api/me/concerts` (artist): `[{id, artist, venue, date, reviews, dashboardUrl}]`, for the studio's offer form. Shows created while logged in as an artist get `ownerId`; the owner opens `/api/concerts/:id/results` without `?key=`.
 - The concert results add `reviewsFromAccounts` (reviews that could earn points).
 - One concert review per account (`409` from any device), like track tests.
-- A voucher's QR encodes `<origin>/check?code=<CODE>`, so the phone's camera app opens the door-check page. `claim` and `/api/me/vouchers` return `qr: '/qr.svg?data=…'`.
+- No QR and no door scanner: the guest list in the studio (with "Copy names for the door") is what the venue checks.
 - `POST /api/dev/points {email, points}` is **local development only** (`404` in production and from outside localhost). The seed uses it to give `fan@demo.hm` 85 points "from earlier days", one review away from the 100-point ticket.
 
 ## Pages
 | Path | Who | Owner |
 |---|---|---|
 | fan pages after a review | "+20 points" with a progress bar toward the cheapest reward | @CatalinMnd |
-| `/rewards` | listener: balance, rewards to claim, my tickets (QR, full screen at the door) | @CatalinMnd |
-| `/studio` → Rewards | artist: create a ticket offer for one of their shows, stock, cost, claimed and redeemed | @xnabber |
-| `/check` | artist at the door: scan the QR with the phone camera or type the code → big green ✓ or red ✗ | @xnabber |
+| `/feed#tickets` | listener: my tickets (gifted or claimed) and points; points also in the top nav menu | @CatalinMnd |
+| `/studio` → Tickets | artist: ticket batches for their shows, guest list per batch (take back, copy names), Top fans with "Give ticket" | @xnabber |

@@ -85,3 +85,22 @@ Adds demo accounts, all with password `demo1234`: `artist@demo.hm` (owns the dem
 - Signed audio links last about 2 h. When one fails, the page calls `POST /api/tests/:id/start` again: for someone who already started it is free (no new listen, works even after expiry) and returns fresh links. `listen.js` does this on the audio `error` event and resumes at the same second.
 - Abuse limits per client IP (the last `X-Forwarded-For` entry) and per account: 10 new tests, 40 uploads and 5 sign-ups per hour (`429 {rateLimited: true}`), and at most 100 MB of audio per test (`413`). Override with `LIMIT_TESTS_PER_HOUR`, `LIMIT_UPLOADS_PER_HOUR`, `LIMIT_SIGNUPS_PER_HOUR` and `MAX_TEST_MB`. Requests from localhost (seed, tests) are not limited.
 
+
+## Profile photos
+- `PUT /api/me/avatar`, body = the image (`image/png`, `image/jpeg` or `image/webp`, max 2 MB). The type is checked by the file's first bytes; SVG is refused. Every user object (`userJson`) now has `avatarUrl` (`/avatars/<file>` or `null`). Previews add `artistAvatar`; `/api/tests/:id/listeners` adds `avatarUrl` per follower.
+- `DELETE /api/me/avatar` removes it. A new upload replaces the old file. Files live in `data/avatars/`, and `/avatars/<file>` is served with a one-year cache (the name changes with every upload).
+- The page crops the photo to a centred square and shrinks it to 256×256 WebP (JPEG on Safari) before uploading (`public/avatar.js`, `HMAvatar.choose()`). `HMAvatar.html(user, size)` draws the photo, or the first letter when there is none.
+- Where it's changed: Studio → Profile (artists), the top of `/feed` (fans). The photo in the top nav links there.
+- Demo accounts get illustrated, abstract avatars (`scripts/demo-avatars.js`, never photos of real people) from `npm run seed:avatars`, which `seed`, `seed:showcase` and `SEED_SHOWCASE=1` also run. It only fills accounts that have no photo, and leaves about 1 in 7 fans without one.
+
+## What fans rate, skipping, reviewed status
+- Each preview has `criteria`: which of `hook`, `vocals`, `production`, `vibe` fans rate (1–5). New previews default to `["hook", "vibe"]`; `[]` means no rating step at all. Previews made before this have no `criteria` field and keep all four. Set it on `POST /api/tests`, change it with `PATCH /api/tests/:id` (owner); the AI assistant can set it too. Ratings for criteria the preview doesn't ask for are dropped, and the dashboard only shows the asked ones. With `[]`, fans still get the full rating bonus in points.
+- Fan page: **Skip ⏭** in the top bar ends the version where the fan is (it counts as a drop-off there) and goes to the next one without rating. With no criteria, "Rate it" becomes "Next version" / "Continue to vote".
+- After the review: **← Back to my feed** for logged-in listeners, **← Back to HypeMap** (`/`) for everyone else.
+- `/api/feed` and `/api/artists/:id` previews have `mine`: `"reviewed"` (this account voted), `"started"` (pressed play, no vote yet) or `null`. Pages show **✓ Reviewed → See results** and **▶ Not finished → Finish**; a reviewed preview stays clickable after it expires, to see the results.
+
+## Genres and "Artists you might like"
+- `GET /api/genres` → `{ genres: [{key, label}], max: { artist: 3, listener: 5 } }`. Every user object has `genres` (keys). Set them with `PATCH /api/me { genres: [...] }`: known keys only, at most 3 for artists (Studio → Profile) and 5 for listeners (the "My genres" chips on `/feed`).
+- `GET /api/me/recommendations` (listeners): up to 6 artists they don't follow yet, each with `because` (the shared genres), `followers` and `previews`. Taste = the listener's own genres (weight 2) + the genres of the artists they follow (1 each). Artists that share the most come first, then the most followed ("Popular on HypeMap"). Logic and tests: `lib/genres.js`, `test/genres.test.js`.
+- `/feed` shows "Artists you might like" with Follow buttons. A new listener who follows nobody sees the genre picker open. Following a suggestion brings in the next one.
+- Demo artists get genres from `npm run seed:avatars`, which is also run on boot with `SEED_SHOWCASE=1`; it only fills artists that have none.

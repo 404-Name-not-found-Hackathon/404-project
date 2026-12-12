@@ -2,14 +2,30 @@
 (() => {
   const $ = id => document.getElementById(id);
   const { esc, api, toast } = HM;
-  const initial = n => esc((n || '?').trim().charAt(0).toUpperCase());
 
   HM.ready.then(me => {
     if (!me) return (location.href = `/login?next=${encodeURIComponent('/feed')}`);
     if (me.role === 'artist') return (location.href = '/studio');
     $('hello').textContent = `Hi ${me.name.split(' ')[0]}, here’s what’s new`;
-    loadFeed(); search('');
+    showMe(me); loadFeed(); loadTickets(); search(''); initGenres(me);
   });
+
+  // your own photo: artists see it next to your name in "followers who listened"
+  function showMe(me) {
+    $('me').classList.remove('hidden');
+    $('meAv').innerHTML = HMAvatar.html(me, 'big');
+    $('meAvBtn').textContent = me.avatarUrl ? 'Change photo' : 'Add a profile photo';
+    $('meAvDel').classList.toggle('hidden', !me.avatarUrl);
+    HM.render(me);
+  }
+  async function changePhoto(fn) {
+    const btn = $('meAvBtn'); btn.disabled = true;
+    try { const u = await fn(); if (u) { showMe(u); toast(u.avatarUrl ? 'Photo saved' : 'Photo removed'); } }
+    catch (e) { toast(e.message); }
+    btn.disabled = false;
+  }
+  $('meAvBtn').onclick = () => changePhoto(HMAvatar.choose);
+  $('meAvDel').onclick = () => changePhoto(HMAvatar.remove);
 
   async function loadFeed() {
     const r = await api('/api/feed');
@@ -23,14 +39,35 @@
     $('feed').innerHTML = items.map(p => {
       const left = p.expired ? '<span class="chip">Expired</span>'
         : p.listensLeft != null ? `<span class="chip hot">⏳ ${p.listensLeft} ${p.listensLeft === 1 ? 'listen' : 'listens'} left</span>` : '';
-      const tag = p.heard ? '<span class="chip ok">✓ You listened</span>' : p.expired ? '' : '<span class="chip">New for you</span>';
+      const done = p.mine === 'reviewed', open = !p.expired || done;
+      const tag = done ? '<span class="chip ok">✓ Reviewed</span>' : p.mine === 'started' ? '<span class="chip hot">▶ Not finished</span>'
+        : p.expired ? '' : '<span class="chip">New for you</span>';
       const fol = p.visibility === 'followers' ? '<span class="chip">Followers only</span>' : '';
-      return `<a class="pcard${p.expired ? ' expired' : ''}" href="/t/${esc(p.id)}" ${p.expired ? 'aria-disabled="true"' : ''}>
-        <div><h3>“${esc(p.title)}”</h3><span class="by">${esc(p.artistName)} · ${p.versions} versions</span></div>
-        <span class="go">${p.expired ? 'Locked' : p.heard ? 'See results →' : 'Listen →'}</span>
-        <div class="badges">${tag}${left}${fol}</div></a>`;
+      return `<a class="pcard${!open ? ' expired' : ''}${done ? ' reviewed' : ''}" href="/t/${esc(p.id)}" ${!open ? 'aria-disabled="true"' : ''}>
+        <div><h3>“${esc(p.title)}”</h3><span class="by">${HMAvatar.html({ name: p.artistName, avatarUrl: p.artistAvatar }, 'xs')}${esc(p.artistName)} · ${p.versions} versions</span></div>
+        <span class="go">${done ? 'See results →' : p.expired ? 'Locked' : p.mine === 'started' ? 'Finish →' : 'Listen →'}</span>
+        <div class="badges">${tag}${done ? '' : left}${fol}</div></a>`;
     }).join('');
   }
+
+  // tickets: given by the artist or claimed with points; the fan's name is on the artist's guest list
+  async function loadTickets() {
+    const [v, pts] = await Promise.all([api('/api/me/vouchers'), api('/api/me/points')]);
+    const list = v.ok ? v.data.filter(x => x.status !== 'cancelled') : [];
+    const next = pts.ok && pts.data.next;
+    $('tickets').classList.remove('hidden');
+    $('tkList').innerHTML = (list.length ? list.map(x => {
+      const r = x.reward || {}, show = r.concert ? [r.concert.venue, r.concert.date].filter(Boolean).join(' · ') : 'Any show';
+      return `<div class="ticket"><div class="tk-stub" aria-hidden="true">🎟️</div>
+        <div class="tk-main"><b>${esc(r.title || 'Free ticket')}</b><span>${esc(r.artistName || '')} · ${esc(show)}</span>
+          <small>${x.gifted ? `🎁 A gift from ${esc(r.artistName || 'the artist')} for being a loyal fan` : '⭐ Claimed with your points'}</small>
+          <em>✓ You’re on the guest list. Say your name at the door.</em></div></div>`;
+    }).join('') : `<div class="panel empty"><div class="big">🎟️</div><h2>No tickets yet</h2>
+        <p class="muted">Review tracks seriously: artists give free tickets to their most loyal fans.</p></div>`)
+      + (next ? `<p class="muted small tk-next">⭐ ${pts.data.balance} points · ${next.missing ? `${next.missing} more for “${esc(next.reward.title)}”` : `enough for “${esc(next.reward.title)}”`}</p>` : '');
+    if (location.hash === '#tickets') $('tickets').scrollIntoView({ block: 'start' });
+  }
+  addEventListener('hashchange', () => { const el = location.hash && document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
   let t = null, lastQ = null;
   $('q').oninput = () => { clearTimeout(t); t = setTimeout(() => search($('q').value.trim()), 250); };
@@ -39,7 +76,7 @@
     const r = await api(`/api/artists?q=${encodeURIComponent(q)}`);
     if (!r.ok) return;
     $('artists').innerHTML = r.data.length ? r.data.map(a => `
-      <div class="arow"><span class="avatar" aria-hidden="true">${initial(a.name)}</span>
+      <div class="arow">${HMAvatar.html(a)}
         <div><a href="/a/${esc(a.id)}">${esc(a.name)}</a><small>${a.followers} follower${a.followers === 1 ? '' : 's'} · ${a.previews} preview${a.previews === 1 ? '' : 's'}</small></div>
         <button type="button" class="follow" data-id="${esc(a.id)}" data-name="${esc(a.name)}">Follow</button></div>`).join('')
       : `<p class="muted">No artists called “${esc(q)}” yet.</p>`;
@@ -53,7 +90,49 @@
     }
   }
   function setBtn(b, on) { b.classList.toggle('on', on); b.textContent = on ? 'Following' : 'Follow'; b.setAttribute('aria-pressed', String(on)); }
-  $('artists').onclick = async e => {
+  // ---------- artists you might like (genres) ----------
+  let GENRES = [], MAXG = 5, mine = [], recTimer = null;
+  const label = k => (GENRES.find(g => g.key === k) || { label: k }).label;
+  async function initGenres(me) {
+    const r = await api('/api/genres'); if (!r.ok) return;
+    GENRES = r.data.genres; MAXG = r.data.max.listener; mine = me.genres || [];
+    renderChips();
+    const follows = (await api('/api/feed')).data || [];
+    if (!mine.length && !follows.length) togglePick(true, 'What do you listen to? Pick a few genres (up to 5) and we’ll find artists for you.');
+    loadRecs();
+  }
+  function renderChips() {
+    $('gchips').innerHTML = GENRES.map(g => `<button type="button" class="gchip ghost" data-g="${esc(g.key)}" aria-pressed="${mine.includes(g.key)}">${esc(g.label)}</button>`).join('');
+  }
+  function togglePick(open, hint) {
+    $('genrePick').classList.toggle('hidden', !open); $('tuneBtn').setAttribute('aria-expanded', String(open));
+    if (hint) $('pickHint').textContent = hint;
+  }
+  $('tuneBtn').onclick = () => togglePick($('genrePick').classList.contains('hidden'));
+  $('gchips').onclick = async e => {
+    const b = e.target.closest('.gchip'); if (!b) return;
+    const k = b.dataset.g, on = mine.includes(k);
+    if (!on && mine.length >= MAXG) return toast(`Up to ${MAXG} genres. Remove one first.`);
+    mine = on ? mine.filter(x => x !== k) : [...mine, k];
+    b.setAttribute('aria-pressed', String(!on));
+    const r = await api('/api/me', { method: 'PATCH', body: JSON.stringify({ genres: mine }) });
+    if (!r.ok) return toast(r.data.error || 'Could not save');
+    clearTimeout(recTimer); recTimer = setTimeout(loadRecs, 250);
+  };
+  async function loadRecs() {
+    const r = await api('/api/me/recommendations');
+    if (!r.ok) return;
+    $('recs').classList.toggle('hidden', !r.data.length && $('genrePick').classList.contains('hidden'));
+    $('recList').innerHTML = r.data.map(a => {
+      const why = a.because.length ? `Because you like ${a.because.slice(0, 2).map(label).join(' & ')}` : 'Popular on HypeMap';
+      return `<div class="arow rec">${HMAvatar.html(a)}
+        <div><a href="/a/${esc(a.id)}">${esc(a.name)}</a><small class="because">${esc(why)} · ${a.followers} follower${a.followers === 1 ? '' : 's'}</small>
+          ${a.genres.length ? `<span class="gtags">${a.genres.map(g => `<span class="gtag${a.because.includes(g) ? ' hit' : ''}">${esc(label(g))}</span>`).join('')}</span>` : ''}</div>
+        <button type="button" class="follow" data-id="${esc(a.id)}" data-name="${esc(a.name)}" data-rec="1">Follow</button></div>`;
+    }).join('');
+  }
+
+  const onFollowClick = async e => {
     const b = e.target.closest('.follow'); if (!b) return;
     const on = b.classList.contains('on');
     b.disabled = true;
@@ -63,5 +142,8 @@
     setBtn(b, r.data.following);
     toast(r.data.following ? `You follow ${b.dataset.name} 🎉` : `Unfollowed ${b.dataset.name}`);
     loadFeed();
+    if (b.dataset.rec) { clearTimeout(recTimer); recTimer = setTimeout(loadRecs, 1200); } // show the next suggestion
   };
+  $('artists').onclick = onFollowClick;
+  $('recList').onclick = onFollowClick;
 })();

@@ -309,7 +309,9 @@ async function loadListeners() {
     $('listenersOther').textContent = other ? `· plus ${other}` : '';
     const shown = d.followers.slice(0, 12);
     $('listenersList').innerHTML = shown.map(f =>
-      `<span style="font-size:13px;font-weight:600;padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:#0f0f14">${esc(f.name)}</span>`).join('')
+      `<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:4px 12px 4px 4px;border-radius:99px;border:1px solid var(--line);background:#0f0f14">${
+        /^\/avatars\/[\w-]+\.(png|jpg|webp)$/.test(f.avatarUrl || '') ? `<img src="${esc(f.avatarUrl)}" alt="" width="22" height="22" style="border-radius:50%;object-fit:cover">`
+        : `<span class="avatar xs" aria-hidden="true">${esc((f.name || '?').charAt(0).toUpperCase())}</span>`}${esc(f.name)}</span>`).join('')
       + (d.followers.length > shown.length ? `<span class="muted" style="font-size:13px;font-weight:600;padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:#0f0f14">+${d.followers.length - shown.length} more</span>` : '');
   } catch {}
 }

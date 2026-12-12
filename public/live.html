@@ -7,7 +7,9 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/fan.css">
 <link rel="stylesheet" href="/concert.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 </head>
 <body class="fan">
 <main class="screen" id="form">
@@ -68,5 +70,6 @@ document.addEventListener('click', e => {
   navigator.clipboard.writeText($(id).value); e.target.textContent = 'Copied';
 });
 </script>
+<script src="/chat.js" defer></script>
 </body>
 </html>

@@ -6,7 +6,6 @@
 <meta name="theme-color" content="#0b0b0f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="Hear an unreleased track before anyone else and help the artist pick the final version.">
 <meta property="og:title" content="__OG_TITLE__">
 <meta property="og:description" content="__OG_DESC__">
 <meta property="og:image" content="__ORIGIN__/og.png">
@@ -18,7 +17,9 @@
 <title>HypeMap — listen</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/fan.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 </head>
 <body class="fan">
 
@@ -42,7 +43,10 @@
 <main class="screen hidden" id="player">
   <div class="topbar">
     <div class="dots" id="dots"></div>
-    <button class="icon-btn" id="pause" aria-label="Pause">❚❚</button>
+    <div class="top-actions">
+      <button class="ghost skip-btn" id="skipV" aria-label="Skip the rest of this version">Skip ⏭</button>
+      <button class="icon-btn" id="pause" aria-label="Pause">❚❚</button>
+    </div>
   </div>
   <div class="track">
     <p class="eyebrow" id="step"></p>
@@ -119,7 +123,8 @@
       <div class="panel badge-card pop" id="badgeCard"></div>
     </div>
   </div>
-  <div class="dock"><button id="share" class="cta">Share with a friend</button></div>
+  <div class="dock"><button id="share" class="cta">Share with a friend</button>
+    <a class="btn ghost wide home-btn" id="homeBtn" href="/">← Back to HypeMap</a></div>
 </main>
 
 <div id="fx" aria-hidden="true"></div>

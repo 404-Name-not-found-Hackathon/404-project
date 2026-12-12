@@ -26,6 +26,8 @@ async function boot() {
   $('profileLink').href = `/a/${me.id}`;
   $('hello').textContent = `${me.name}’s previews`;
   $('pName').value = me.name; $('pBio').value = me.bio || '';
+  showPhoto(); showGenres();
+  openProfileFromHash();
   show('app');
   document.dispatchEvent(new CustomEvent('hm:me', { detail: me }));
   if (new URLSearchParams(location.search).get('new')) openCreate();
@@ -106,6 +108,8 @@ function render() {
             <select name="vis"><option value="link"${p.visibility !== 'followers' ? ' selected' : ''}>Anyone with the link</option>
             <option value="followers"${p.visibility === 'followers' ? ' selected' : ''}>Followers only</option></select></div>
         </div>
+        <div class="pv-crit"><label>What fans rate</label><div class="st-chips">${CRIT_CHOICES.map(([k, l]) =>
+          `<label><input type="checkbox" name="crit" value="${k}"${(p.criteria || []).includes(k) ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
         ${p.expired ? '<p class="small muted" style="margin:10px 0 0">Raise the limit to open it again for new listeners.</p>' : ''}
         <button type="submit">Save</button>
       </form>
@@ -133,7 +137,8 @@ $('list').addEventListener('submit', async e => {
   const f = e.target, card = f.closest('.pv'), raw = f.max.value.trim();
   const maxListens = raw === '' ? null : parseInt(raw, 10);
   if (raw !== '' && !(maxListens >= 1 && maxListens <= 10000)) return toast('Use a number from 1 to 10000, or leave it empty');
-  const r = await api(`/api/tests/${card.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ maxListens, visibility: f.vis.value }) });
+  const criteria = [...f.querySelectorAll('[name=crit]:checked')].map(i => i.value);
+  const r = await api(`/api/tests/${card.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ maxListens, visibility: f.vis.value, criteria }) });
   if (!r.ok) return toast(r.data.error || 'Could not save');
   toast('Saved'); loadPreviews();
 });
@@ -197,7 +202,8 @@ $('createForm').onsubmit = async e => {
   msg(''); $('cGo').disabled = true;
   try {
     const r = await api('/api/tests', { method: 'POST', body: JSON.stringify({ title, question: $('cQuestion').value,
-      versionCount: files.length, labels, maxListens, visibility: document.querySelector('[name=vis]:checked').value }) });
+      versionCount: files.length, labels, maxListens, visibility: document.querySelector('[name=vis]:checked').value,
+      criteria: [...document.querySelectorAll('#createForm [name=crit]:checked')].map(i => i.value) }) });
     if (!r.ok) throw new Error(r.data.error);
     for (let i = 0; i < files.length; i++) {
       $('cGo').textContent = `Uploading ${i + 1}/${files.length}…`;
@@ -216,10 +222,43 @@ $('createForm').onsubmit = async e => {
   $('cGo').disabled = false; $('cGo').textContent = 'Publish preview';
 };
 
+// what fans can be asked to rate (the edit panel; the create form has the same choices)
+const CRIT_CHOICES = [['hook', '🪝 Hook'], ['vocals', '🎤 Vocals'], ['production', '🎛️ Production'], ['vibe', '✨ Vibe']];
+
 // ---------- profile ----------
+// genres: up to 3, they drive "Artists you might like" in fans' feeds
+async function showGenres() {
+  const r = await api('/api/genres'); if (!r.ok) return;
+  const max = r.data.max.artist;
+  $('pGenres').innerHTML = r.data.genres.map(g => `<label><input type="checkbox" value="${esc(g.key)}"${(me.genres || []).includes(g.key) ? ' checked' : ''}><span>${esc(g.label)}</span></label>`).join('');
+  $('pGenres').onchange = e => {
+    if (document.querySelectorAll('#pGenres input:checked').length > max) { e.target.checked = false; toast(`Up to ${max} genres`); }
+  };
+}
+// /studio#profile (the photo in the top nav) opens the Profile panel
+function openProfileFromHash() {
+  if (location.hash !== '#profile') return;
+  $('profile').open = true;
+  setTimeout(() => $('profile').scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+}
+addEventListener('hashchange', openProfileFromHash);
+function showPhoto() {
+  $('pAvatar').innerHTML = HMAvatar.html(me, 'huge');
+  $('pAvBtn').textContent = me.avatarUrl ? 'Change photo' : 'Upload photo';
+  $('pAvDel').classList.toggle('hidden', !me.avatarUrl);
+}
+async function changePhoto(fn) {
+  $('pAvBtn').disabled = true;
+  try { const u = await fn(); if (u) { me = u; showPhoto(); toast(u.avatarUrl ? 'Photo saved' : 'Photo removed'); } }
+  catch (e) { toast(e.message); }
+  $('pAvBtn').disabled = false;
+}
+$('pAvBtn').onclick = () => changePhoto(HMAvatar.choose);
+$('pAvDel').onclick = () => changePhoto(HMAvatar.remove);
 $('profileForm').onsubmit = async e => {
   e.preventDefault();
-  const r = await api('/api/me', { method: 'PATCH', body: JSON.stringify({ name: $('pName').value, bio: $('pBio').value }) });
+  const genres = [...document.querySelectorAll('#pGenres input:checked')].map(i => i.value);
+  const r = await api('/api/me', { method: 'PATCH', body: JSON.stringify({ name: $('pName').value, bio: $('pBio').value, genres }) });
   $('pMsg').textContent = r.ok ? 'Saved.' : (r.data.error || 'Could not save');
   if (r.ok) { me = r.data.user; $('hello').textContent = `${me.name}’s previews`; }
 };

@@ -13,6 +13,7 @@ const CRITERIA = [
   { key: 'production', label: 'Production', emoji: '🎛️', hint: 'Beat, mix, sound' },
   { key: 'vibe', label: 'Vibe', emoji: '✨', hint: 'Would you replay it?' },
 ];
+let CRIT = CRITERIA; // what this preview asks fans to rate (the artist picks; [] = no rating step)
 const NOTE_TAGS = [
   ['hook', '🪝 Hook'], ['beat-drop', '💥 Beat drop'], ['vocals', '🎤 Vocals'], ['chills', '🥶 Chills'], ['lyrics', '📝 Lyrics'],
   ['too-long', '🐌 Too long'], ['boring', '😴 Boring'], ['muddy-mix', '🌫️ Muddy mix'], ['repetitive', '🔁 Repetitive'],
@@ -40,6 +41,10 @@ function show(id) {
   ['intro', 'player', 'rate', 'vote', 'thanks'].forEach(s => $(s).classList.toggle('hidden', s !== id));
   window.scrollTo(0, 0);
 }
+// "Back to HypeMap" after the review: logged-in listeners go to their feed
+fetch('/api/me', { credentials: 'same-origin' }).then(r => r.json()).then(d => {
+  if (d.user && d.user.role === 'listener') { $('homeBtn').href = '/feed'; $('homeBtn').textContent = '← Back to my feed'; }
+}).catch(() => {});
 function showAlreadyDone() {
   show('thanks');
   $('thanksTitle').textContent = 'Already counted 👌';
@@ -51,6 +56,7 @@ function showAlreadyDone() {
 fetch(`/api/tests/${testId}${fanId ? `?fan=${encodeURIComponent(fanId)}` : ""}`).then(r => r.json()).then(t => {
   if (t.error) return showState('missing');
   test = t;
+  if (Array.isArray(t.criteria)) CRIT = CRITERIA.filter(c => t.criteria.includes(c.key));
   let done = t.alreadyVoted;
   try { done = done || localStorage.getItem(doneKey) === '1'; } catch {}
   if (done) return showAlreadyDone();
@@ -202,7 +208,8 @@ function load(i) {
   if (i > 0 && window.HMMotion) HMMotion.slide(document.querySelector('#player .track'), 1, setTitle, { announce: `Version ${i + 1} of ${order.length}` });
   else setTitle();
   [...$('dots').children].forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'on' : ''; });
-  $('next').textContent = 'Rate it ⏭';
+  const last = i === order.length - 1;
+  $('next').textContent = CRIT.length ? 'Rate it ⏭' : last ? 'Continue to vote ⏭' : 'Next version ⏭';
   $('dur').textContent = v.duration ? fmt(v.duration) : '–';
   updateCounts();
   reached[order[i]] = 0;
@@ -311,7 +318,15 @@ document.addEventListener('keydown', e => {
 function next() {
   audio.pause();
   closeSheet();
+  if (!CRIT.length) return afterRate(); // the artist asked for no ratings
   showRate();
+}
+// Skip: bored of this version -> straight to the next one, no rating. Where they left still counts as a drop-off.
+function skipVersion() {
+  audio.pause();
+  closeSheet();
+  delete ratings[order[step]];
+  afterRate();
 }
 
 // ---------- rating after each version ----------
@@ -322,12 +337,12 @@ function showRate() {
   $('rateTitle').textContent = `How was Version ${step + 1}?`;
   $('rateNext').textContent = last ? 'Continue to vote' : 'Next version ⏭';
   const cur = ratings[v] || {};
-  $('rateRows').innerHTML = CRITERIA.map(c => `
+  $('rateRows').innerHTML = CRIT.map(c => `
     <div class="rate-row" data-c="${c.key}">
       <div class="rate-label"><b>${c.emoji} ${c.label}</b><small>${c.hint}</small></div>
       <div class="stars">${[1, 2, 3, 4, 5].map(k => `<button data-k="${k}" class="${cur[c.key] === k ? 'sel' : ''}" aria-label="${c.label} ${k} of 5">${k}</button>`).join('')}</div>
     </div>`).join('');
-  $('rateNext').disabled = Object.keys(cur).length < CRITERIA.length;
+  $('rateNext').disabled = Object.keys(cur).length < CRIT.length;
 }
 $('rateRows').onclick = e => {
   const b = e.target.closest('button[data-k]'); if (!b) return;
@@ -337,7 +352,7 @@ $('rateRows').onclick = e => {
   row.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
   row.classList.add('done');
   if (navigator.vibrate) navigator.vibrate(8);
-  $('rateNext').disabled = Object.keys(ratings[v]).length < CRITERIA.length;
+  $('rateNext').disabled = Object.keys(ratings[v]).length < CRIT.length;
 };
 function afterRate() {
   if (step < order.length - 1) { show('player'); return load(step + 1); }
@@ -440,6 +455,7 @@ $('choices').addEventListener('dragover', e => {
   ranking.splice(from, 1); ranking.splice(to, 0, dragV); renderRanking(dragV);
 });
 $('next').onclick = next;
+$('skipV').onclick = skipVersion;
 
 $('submit').onclick = async () => {
   $('submit').disabled = true; $('submit').textContent = 'Sending…'; $('msg').textContent = '';
