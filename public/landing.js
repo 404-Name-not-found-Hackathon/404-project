@@ -37,3 +37,12 @@ HM.ready.then(user => {
     };
   });
 })();
+
+// Watermelon-style effects (fx.js): the headline arrives word by word, the two cards rise in and lean towards the
+// pointer with a soft light, the rest rises in as you scroll. Nothing moves with reduced motion.
+if (window.HMFx) {
+  HMFx.words(document.querySelector('.hero h1'));
+  HMFx.reveal('.role-card', { stagger: 140 });
+  HMFx.tilt('.role-card'); HMFx.spotlight('.role-card, .tile, .steps3 li, .welcome-back');
+  HMFx.reveal('.steps3 li', { stagger: 90 }); HMFx.reveal('.shot-fig'); HMFx.reveal('.tiles .tile', { stagger: 90 });
+}

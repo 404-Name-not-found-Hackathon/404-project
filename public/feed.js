@@ -3,6 +3,12 @@
   const $ = id => document.getElementById(id);
   const { esc, api, toast } = HM;
 
+  // Watermelon-style effects (fx.js): cards rise in one after another, a soft light follows the pointer
+  if (window.HMFx) {
+    HMFx.auto('#feed .pcard, #recList .arow, #tkList .ticket', 'reveal', { stagger: 60 });
+    HMFx.auto('#feed .pcard, #recList .arow, #artists .arow, .ticket', 'spotlight');
+  }
+
   HM.ready.then(me => {
     if (!me) return (location.href = `/login?next=${encodeURIComponent('/feed')}`);
     if (me.role === 'artist') return (location.href = '/studio');
