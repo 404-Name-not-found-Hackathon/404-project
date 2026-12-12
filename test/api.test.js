@@ -13,11 +13,11 @@ let server;
 // Fake DeepSeek API for the assistant tests: answers with whatever plan the test put in `mockPlan`
 const http = require('node:http');
 const MOCK_PORT = PORT + 1000;
-let mockPlan = { summary: 'ok', actions: [] }, mockFail = false, mockCalls = 0;
+let mockPlan = { summary: 'ok', actions: [] }, mockFail = false, mockCalls = 0, mockLast = null;
 const mock = http.createServer((req, res) => {
   let body = ''; req.on('data', c => { body += c; });
   req.on('end', () => {
-    mockCalls++;
+    mockCalls++; try { mockLast = JSON.parse(body); } catch {}
     if (mockFail) { res.writeHead(500); return res.end('down'); }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(mockPlan) }, finish_reason: 'stop' }] }));
@@ -604,4 +604,26 @@ test('assistant: falls back to rules when DeepSeek is down; discard changes noth
   assert.strictEqual(d.status, 'discarded');
   assert.strictEqual((await (await as(art.cookie, '/api/me/previews')).json()).length, 0);
   assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${plan.id}/apply`, 'POST', {})).status, 409);
+});
+
+test('assistant: change a plan by talking to it ("make it 500 listens")', async () => {
+  const art = await signup('artist');
+  mockPlan = { summary: 'v1', actions: [{ type: 'create_preview', title: 'Glass Heart', versions: 2, visibility: 'link', maxListens: 300 }] };
+  const first = await (await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'Test 2 versions of Glass Heart, 300 listens' })).json();
+  mockPlan = { summary: 'v2', actions: [{ type: 'create_preview', title: 'Glass Heart', versions: 2, visibility: 'link', maxListens: 500 }] };
+  const r = await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'make it 500 listens', refine: first.id });
+  assert.strictEqual(r.status, 201);
+  const second = await r.json();
+  assert.strictEqual(second.parentId, first.id); assert.deepStrictEqual(second.changes, ['make it 500 listens']);
+  assert.strictEqual(second.prompt, first.prompt, 'keeps the original request');
+  assert.strictEqual(second.actions[0].maxListens, 500);
+  // the model got the earlier plan and the change
+  const msgs = mockLast.messages;
+  assert.strictEqual(msgs[2].role, 'assistant'); assert.ok(msgs[2].content.includes('"maxListens":300'));
+  assert.ok(msgs[3].content.includes('make it 500 listens'));
+  assert.strictEqual((await (await as(art.cookie, `/api/assistant/plans/${first.id}`)).json()).status, 'replaced');
+  assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${first.id}/apply`, 'POST', {})).status, 409, 'the old version cannot be applied');
+  assert.strictEqual((await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'again', refine: first.id })).status, 409);
+  const other = await signup('artist');
+  assert.strictEqual((await as(other.cookie, '/api/assistant/plans', 'POST', { prompt: 'steal it', refine: second.id })).status, 404);
 });
