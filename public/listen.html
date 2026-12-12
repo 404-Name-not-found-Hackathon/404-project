@@ -1,55 +1,84 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Hear an unreleased track before anyone else and help the artist pick the final version.">
 <title>HypeMap — listen</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/fan.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
 </head>
-<body>
-<div class="wrap narrow">
-  <header class="brand"><span class="dot"></span>HYPEMAP</header>
+<body class="fan">
 
-  <section id="intro">
+<main class="screen" id="intro">
+  <header class="brand"><span class="dot"></span>HYPEMAP</header>
+  <div class="intro-body">
+    <p class="eyebrow">Unreleased · blind test</p>
     <h1 id="hTitle">Loading…</h1>
     <p class="lead" id="hSub"></p>
-    <div class="panel">
-      <p><b>How it works:</b> you'll hear <span id="nCount"></span> versions of an unreleased track, in random order.</p>
-      <p>🔥 Tap <b>Love this</b> whenever a moment hits you.<br>💤 Tap <b>Losing me</b> when you'd skip.<br>⏭ Move on whenever you want. Skipping is useful data too.</p>
-      <p class="small muted">Keyboard: ↑ love · ↓ losing me · → next</p>
-    </div>
-    <button id="start">Start listening</button>
-  </section>
+    <ol class="steps">
+      <li><span class="ic">🎧</span><div><b>Listen to <span id="nCount">2</span> versions</b><small>Random order, no names. Headphones help.</small></div></li>
+      <li><span class="ic">🔥</span><div><b>Tap when a moment hits</b><small>Tap 💤 <i>Losing me</i> when you'd skip.</small></div></li>
+      <li><span class="ic">🗳️</span><div><b>Pick your favourite</b><small>About 2 minutes. No sign-up.</small></div></li>
+    </ol>
+    <p class="social" id="social"></p>
+  </div>
+  <div class="dock"><button id="start" class="cta" disabled>Start listening</button></div>
+</main>
 
-  <section id="player" class="hidden">
-    <p class="muted" id="step"></p>
+<main class="screen hidden" id="player">
+  <div class="topbar">
+    <div class="dots" id="dots"></div>
+    <button class="icon-btn" id="pause" aria-label="Pause">❚❚</button>
+  </div>
+  <div class="track">
+    <p class="eyebrow" id="step"></p>
     <h1 id="trackName"></h1>
-    <div class="progress"><div id="bar"></div></div>
-    <div class="marks" id="marks"></div>
-    <p class="small muted"><span id="time">0:00</span> / <span id="dur">–</span></p>
-    <div class="tapzone">
-      <button class="tap love" id="love"><span>🔥</span>Love this</button>
-      <button class="tap drop" id="drop"><span>💤</span>Losing me</button>
-    </div>
-    <p style="margin-top:20px; display:flex; gap:10px">
-      <button class="ghost" id="pause">Pause</button>
-      <button class="ghost" id="next">Next track ⏭</button>
-    </p>
-  </section>
+  </div>
+  <div class="wave-wrap">
+    <canvas id="wave"></canvas>
+    <div class="tapplay hidden" id="tapPlay"><button class="cta" id="tapPlayBtn">▶ Tap to play</button></div>
+  </div>
+  <div class="times">
+    <span id="time">0:00</span>
+    <span class="counts"><span id="cLove">🔥 0</span><span id="cDrop">💤 0</span></span>
+    <span id="dur">–</span>
+  </div>
+  <div class="tapzone">
+    <button class="tap drop" id="drop"><span class="emo">💤</span><span>Losing me</span></button>
+    <button class="tap love" id="love"><span class="emo">🔥</span><span>Love this</span></button>
+  </div>
+  <div class="dock"><button class="ghost wide" id="next">Next version ⏭</button></div>
+</main>
 
-  <section id="vote" class="hidden">
+<main class="screen hidden" id="vote">
+  <div class="vote-body">
+    <p class="eyebrow">Last step</p>
     <h1 id="question"></h1>
-    <div class="choices" id="choices"></div>
-    <button id="submit" disabled>Send my feedback</button>
+    <div class="vchoices" id="choices"></div>
+  </div>
+  <div class="dock">
     <p id="msg" class="small err"></p>
-  </section>
+    <button id="submit" class="cta" disabled>Pick a version</button>
+  </div>
+</main>
 
-  <section id="thanks" class="hidden">
-    <h1>Thank you! 🙌</h1>
-    <p class="lead">Your taps go straight to the artist and help shape the final release.</p>
-  </section>
-</div>
-<audio id="audio" preload="auto"></audio>
+<main class="screen hidden" id="thanks">
+  <div class="thanks-body">
+    <div class="big-emoji">🙌</div>
+    <h1 id="thanksTitle">Thank you!</h1>
+    <p class="rank hidden" id="rank"></p>
+    <p class="lead" id="thanksText">Your taps go straight to the artist and help shape the final release.</p>
+  </div>
+  <div class="dock"><button id="share" class="cta">Share with a friend</button></div>
+</main>
+
+<div id="fx" aria-hidden="true"></div>
+<audio id="audio" preload="auto" playsinline></audio>
 <script src="/listen.js"></script>
 </body>
 </html>

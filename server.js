@@ -165,7 +165,7 @@ async function handle(req, res) {
     let fan = parseCookies(req)[FAN_COOKIE];
     if (!validFanId(fan)) { fan = newId(12); res.setHeader('Set-Cookie', fanCookie(fan)); }
     const alreadyVoted = (db.sessions[test.id] || []).some(s => s.fanId === fan);
-    return send(res, 200, { ...publicTest(test), alreadyVoted });
+    return send(res, 200, { ...publicTest(test), alreadyVoted, fans: (db.sessions[test.id] || []).length });
   }
 
   // Fan submits a listening session
@@ -194,7 +194,7 @@ async function handle(req, res) {
     save();
     broadcast(test.id);
     res.setHeader('Set-Cookie', fanCookie(fanId));
-    return send(res, 201, { ok: true });
+    return send(res, 201, { ok: true, fanNumber: db.sessions[test.id].length });
   }
 
   // CSV export of every tap (plus how far each fan got and their vote), for the artist
