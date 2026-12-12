@@ -61,6 +61,11 @@ async function seedTest(artistCookie) {
     await json(`/api/tests/${t.id}/sessions`, 'POST', { events: [], reached: { 0: DUR, 1: DUR, 2: DUR }, ranking: [2, 1, 0],
       ratings: { 0: { hook: 5, vocals: 5, production: 5, vibe: 5 }, 1: { hook: 5, vocals: 5, production: 5, vibe: 5 }, 2: { hook: 5, vocals: 5, production: 5, vibe: 5 } }, fanId });
   }
+  // song sections, so the dashboard can compare the same part across versions
+  const parts = [[{ at: 0, name: 'Intro' }, { at: 9, name: 'Verse' }, { at: 18, name: 'Chorus' }, { at: 30, name: 'Outro' }],
+    [{ at: 0, name: 'Intro' }, { at: 4, name: 'Verse' }, { at: 14, name: 'Chorus' }, { at: 28, name: 'Outro' }],
+    [{ at: 0, name: 'Intro' }, { at: 8, name: 'Verse' }, { at: 17, name: 'Chorus' }, { at: 31, name: 'Outro' }]];
+  for (let v = 0; v < 3; v++) await fetch(`${BASE}/api/tests/${t.id}/sections?key=${t.adminKey}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: v, sections: parts[v] }) });
   console.log(`Fan link:          ${BASE}/t/${t.id}`);
   console.log(`Dashboard link:    ${BASE}/d/${t.id}?key=${t.adminKey}`);
   return t;

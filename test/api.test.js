@@ -857,3 +857,31 @@ test('released: fans who ranked it #1 (trusted, logged in) get +25 and a "you ca
   const res = await (await as(art.cookie, `/api/tests/${t.id}/results`)).json();
   assert.strictEqual(res.test.released.v, 1);
 });
+
+test('sections: artist marks Intro/Chorus per version; validated; returned with the results', async () => {
+  const t = await readyTest();
+  const put = (body, k = t.adminKey) => fetch(`${BASE}/api/tests/${t.id}/sections?key=${k}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  assert.strictEqual((await put({ version: 0, sections: [{ at: 0, name: 'Intro' }] }, 'wrong')).status, 404);
+  assert.strictEqual((await put({ version: 7, sections: [] })).status, 400);
+  assert.strictEqual((await put({ version: 0, sections: [{ at: 999, name: 'Late' }] })).status, 400, 'inside the track');
+  const ok = await (await put({ version: 0, sections: [{ at: 30, name: '  Chorus ' }, { at: 0, name: 'Intro' }, { at: 30, name: 'dup' }] })).json();
+  assert.deepStrictEqual(ok.sections, [{ at: 0, name: 'Intro' }, { at: 30, name: 'Chorus' }]);
+  const res = await (await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}`)).json();
+  assert.deepStrictEqual(res.test.versions[0].sections.map(x => x.name), ['Intro', 'Chorus']);
+  assert.deepStrictEqual(res.test.versions[1].sections, []);
+});
+
+test('segments: followers vs new listeners; the owner dashboard gets playable signed audio', async () => {
+  const art = await signup('artist', 'Seg Artist'), fol = await signup('listener'), stranger = await signup('listener');
+  const t = await preview(art);
+  await as(fol.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
+  await as(fol.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'seg-fan-0001', reached: { 0: 1, 1: 1 }, ranking: [0, 1] });
+  await as(stranger.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'seg-fan-0002', reached: { 0: 1, 1: 1 }, ranking: [1, 0] });
+  await post(`/api/tests/${t.id}/sessions`, { fanId: 'seg-fan-0003', reached: { 0: 1, 1: 1 }, ranking: [1, 0] });
+  const res = await (await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}`)).json();
+  assert.strictEqual(res.segments.followers.n, 1); assert.strictEqual(res.segments.followers.winner, 0);
+  assert.strictEqual(res.segments.newcomers.n, 2); assert.strictEqual(res.segments.newcomers.winner, 1);
+  const url = res.test.versions[0].audioUrl;
+  assert.match(url, /^\/audio\/.+\?t=/, 'signed for this dashboard');
+  assert.strictEqual((await fetch(`${BASE}${url}`)).status, 200, 'plays without being logged in (key link)');
+});

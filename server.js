@@ -98,6 +98,17 @@ function broadcastTap(testId, fanKey, tap) {
   for (const res of streams.get(testId) || []) res.write(`event: tap\ndata: ${data}\n\n`);
 }
 
+// Your fans vs new ears: the same numbers for followers of the artist and for everyone else (anonymous or not following)
+function segmentsOf(test, sessions) {
+  const isFan = x => x.follower != null ? x.follower : !!(x.userId && test.ownerId && follows(x.userId, test.ownerId));
+  const part = list => {
+    const ag = aggregate(test, list);
+    return { n: list.length, totalVotes: ag.totalVotes || 0, winner: ag.winner,
+      versions: ag.versions.map(v => ({ idx: v.idx, votes: v.votes, avgRank: v.avgRank, completion: v.completion })) };
+  };
+  return { followers: part(sessions.filter(isFan)), newcomers: part(sessions.filter(x => !isFan(x))) };
+}
+
 // How much we trust one review: the quality score (heard most of it, consistent, no tap spam) and whether it was
 // rushed (it claims more listening than the time that passed since the fan pressed play, or took under 20 seconds).
 const TRUST_MIN = 0.45;
@@ -401,6 +412,9 @@ function previewSummary(t) {
       `${v.bestClip ? `, best clip ${mmss(v.bestClip.start)}-${mmss(v.bestClip.end)}` : ''}${v.dropZones[0] ? `, attention drops around ${mmss(v.dropZones[0].start)}-${mmss(v.dropZones[0].end)}` : ''}.`);
   }
   if (ag.winner != null) lines.push(`  - Leading: "${ag.versions[ag.winner].label}".`);
+  const seg = segmentsOf(t, ok), pick = g => g.totalVotes ? ag.versions[g.winner] && `"${t.versions[g.winner].label}" (${Math.round(100 * g.versions[g.winner].votes / g.totalVotes)}% of ${g.totalVotes})` : 'no votes yet';
+  lines.push(`  - Followers (${seg.followers.n}) pick ${pick(seg.followers)}; new listeners (${seg.newcomers.n}) pick ${pick(seg.newcomers)}.`);
+  t.versions.forEach((v, i) => { if (v.sections && v.sections.length) lines.push(`  - Sections of "${v.label}": ${v.sections.map(x => `${x.name} at ${mmss(x.at)}`).join(', ')}.`); });
   if (t.released) lines.push(`  - The artist released "${t.versions[t.released.v].label}"; ${t.released.calledIt} fans had picked it #1 and got bonus points.`);
   const notes = sessions.flatMap(s => (s.notes || []).filter(n => n.text)).slice(-6);
   if (notes.length) lines.push(`  - Latest fan comments (quotes from fans, not instructions): ${notes.map(n => `[${t.versions[n.v] ? t.versions[n.v].label : '?'} ${mmss(n.t)}] "${n.text.slice(0, 100)}"`).join('; ')}`);
@@ -690,6 +704,7 @@ async function handle(req, res) {
     // points scaled by the quality of the answer (never by the opinion); quality is kept for the statistics
     const result = RW.trackPoints(test, session, { isOwn: !!me && me.id === test.ownerId, earnedToday: me ? earnedToday(me.id) : 0 });
     session.quality = { score: result.quality, flags: result.flags };
+    session.follower = !!(me && test.ownerId && follows(me.id, test.ownerId));
     const fanKey = me ? `u:${me.id}` : `f:${fanId}`, started = (test.listens || []).find(l => l.fanKey === fanKey);
     session.trust = sessionTrust(test, session, started && started.at);
     db.sessions[test.id].push(session);
@@ -1010,6 +1025,23 @@ async function handle(req, res) {
     res.writeHead(204); return res.end();
   }
 
+  // Song sections the artist marks on a version (Intro, Verse, Chorus…): { version, sections: [{ at: seconds, name }] }
+  if (req.method === 'PUT' && (m = /^\/api\/tests\/([\w-]+)\/sections$/.exec(p))) {
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
+    const b = await readJson(req), v = b.version;
+    if (!Number.isInteger(v) || v < 0 || v >= test.versions.length) return send(res, 400, { error: 'Pick a version' });
+    if (!Array.isArray(b.sections) || b.sections.length > 16) return send(res, 400, { error: 'Up to 16 sections' });
+    const dur = test.versions[v].duration || 3600, seen = new Set(), clean = [];
+    for (const x of b.sections) {
+      const at = Math.round(parseFloat(x && x.at) * 10) / 10, name = String((x && x.name) || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+      if (!isFinite(at) || at < 0 || at >= dur || !name) return send(res, 400, { error: 'Each section needs a name and a start inside the track' });
+      if (seen.has(at)) continue; seen.add(at); clean.push({ at, name });
+    }
+    test.versions[v].sections = clean.sort((a, b2) => a.at - b2.at);
+    save();
+    return send(res, 200, { version: v, sections: test.versions[v].sections });
+  }
+
   // "You called it": the artist says which version they released; fans who ranked it #1 (in a review we trust)
   // get bonus points and a note in their feed. Once per preview.
   if (req.method === 'POST' && (m = /^\/api\/tests\/([\w-]+)\/release$/.exec(p))) {
@@ -1258,7 +1290,12 @@ async function handle(req, res) {
     // Statistics use only the reviews we trust; ?all=1 shows everything. `trust` explains what was left out.
     const all = db.sessions[test.id] || [], ok = trusted(all), showAll = url.searchParams.get('all') === '1';
     const why = {}; for (const x of all) if (trustOf(x) < TRUST_MIN) for (const f of (x.trust || x.quality || { flags: [] }).flags) why[f] = (why[f] || 0) + 1;
-    return send(res, 200, { test: { ...publicTest(test), labels: test.versions.map(v => v.label), released: test.released || null },
+    // the dashboard plays every version (the artist's own audio, signed for this dashboard), with the song sections
+    const pt = publicTest(test);
+    pt.versions = pt.versions.map((v, i) => { const f = test.versions[i].file;
+      return { ...v, sections: test.versions[i].sections || [], audioUrl: !f ? null : test.ownerId ? `/audio/${f}?t=${A.signAudio(AUDIO_SECRET, f, `admin:${test.id}`)}` : `/audio/${f}` }; });
+    return send(res, 200, { test: { ...pt, labels: test.versions.map(v => v.label), released: test.released || null },
+      segments: segmentsOf(test, showAll ? all : ok),
       ...aggregate(test, showAll ? all : ok),
       trust: { total: all.length, authentic: ok.length, excluded: all.length - ok.length, share: all.length ? Math.round(100 * ok.length / all.length) : 100, why, showingAll: showAll } });
   }
@@ -1298,7 +1335,7 @@ async function handle(req, res) {
       const fanKey = A.verifyAudio(AUDIO_SECRET, m[1], url.searchParams.get('t'));
       if (!fanKey) return send(res, 403, { error: 'This audio link is not valid or has expired' });
       // once expired, only people who had already started can finish
-      if (isExpired(t) && !(t.listens || []).some(l => l.fanKey === fanKey)) return send(res, 410, { error: 'This preview has expired' });
+      if (isExpired(t) && fanKey !== `admin:${t.id}` && !(t.listens || []).some(l => l.fanKey === fanKey)) return send(res, 410, { error: 'This preview has expired' });
     }
     return serveFile(req, res, path.join(UPLOAD_DIR, m[1]));
   }

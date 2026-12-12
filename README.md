@@ -77,7 +77,8 @@ npm test             # unit tests (aggregation + AI notes)
 | `public/cosmos.js`, `cosmos.css` | The Hype Field: the animated WebGL backdrop (landing at full strength with the attention line, calmer on the other pages). Tap empty space for a 🔥 bloom. Low-res, ~40 fps cap, paused when hidden, still with reduced motion, CSS fallback without WebGL |
 | `public/verdict.js`, `verdict.css` | The verdict at the top of the artist dashboard: what to release and how sure we are, a step-by-step plan, six diagnostics (preference with 95% ranges, retention, peak moment, weak spot, comments, data quality) |
 | `public/dash-live.js`, `dash-live.css` | Dashboard: authentic-feedback badge (untrusted reviews are left out of every number; `?all=1` shows them), "Released it?" (fans who called it get +25), live 🔥/💤 taps on the projector |
-| `public/check.*` | Door check: the artist scans the QR on a fan's ticket (or types the code); one big ✓ or ✗ |
+| `public/check.*`, `public/vendor/jsQR.js` | Door check: the artist scans the QR on a fan's ticket with the phone camera (the browser's QR detector, or jsQR served from our own server, Apache-2.0) or types the code; one big ✓ or ✗ |
+| `public/charts.js`, `charts.css` | Interactive dashboard charts: hover card for any second (🔥, 💤, still listening, fans' words), click to play, drag to loop a part, keyboard, version toggles, and marking song sections (Intro, Verse, Chorus…) on the chart |
 | `scripts/seed-demo.js` | Synthetic tracks + simulated fans for development and demo backup |
 | `data/` | `db.json` + uploaded audio (git-ignored) |
 

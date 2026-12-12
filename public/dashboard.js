@@ -160,68 +160,127 @@ function setupCanvas(cv) {
   return { g, W, H };
 }
 
+// Charts (see also charts.js for hover, scrubbing, selection and the keyboard).
+// window.HMChart.hidden: versions switched off in the comparison chart.
+window.HMChart = window.HMChart || { hidden: new Set() };
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+function smoothPath(g, pts) { // a soft curve through the points (midpoint quadratic segments)
+  if (!pts.length) return;
+  g.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length - 1; i++) { const xc = (pts[i][0] + pts[i + 1][0]) / 2, yc = (pts[i][1] + pts[i + 1][1]) / 2; g.quadraticCurveTo(pts[i][0], pts[i][1], xc, yc); }
+  if (pts.length > 1) g.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+}
+function axisTime(g, n, x0, W, H) {
+  const stepS = n > 240 ? 60 : n > 90 ? 30 : n > 30 ? 10 : 5;
+  g.font = '11px "Instrument Sans Variable", system-ui'; g.fillStyle = 'rgba(200,196,220,.55)';
+  for (let s = 0; s <= n; s += stepS) {
+    const x = x0 + (s / n) * (W - x0);
+    g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(x, 0, 1, H - 18);
+    g.fillStyle = 'rgba(200,196,220,.55)'; g.fillText(fmt(s), Math.min(x + 3, W - 28), H - 4);
+  }
+}
+
 function drawCompare(prog = 1) {
   const cv = $('compare'); const { g, W, H } = setupCanvas(cv);
-  const maxDur = Math.max(...data.versions.map(v => v.duration));
-  const pad = { l: 34, b: 18, t: 8 };
-  g.font = '11px system-ui'; g.fillStyle = css('--muted'); g.strokeStyle = css('--line');
-  for (const p of [0, 0.5, 1]) {
-    const y = pad.t + (1 - p) * (H - pad.t - pad.b);
-    g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W, y); g.stroke();
-    g.fillText(`${p * 100}%`, 2, y + 4);
+  const maxDur = Math.max(1, ...data.versions.map(v => v.duration || v.retention.length));
+  const pad = { l: 38, b: 20, t: 10 }, ph = H - pad.t - pad.b;
+  g.font = '11px "Instrument Sans Variable", system-ui';
+  for (const p of [0, 0.25, 0.5, 0.75, 1]) {
+    const y = pad.t + (1 - p) * ph;
+    g.fillStyle = p % 0.5 === 0 ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.04)'; g.fillRect(pad.l, y, W - pad.l, 1);
+    if (p % 0.5 === 0) { g.fillStyle = 'rgba(200,196,220,.55)'; g.fillText(`${p * 100}%`, 2, y + 4); }
   }
-  const stepS = maxDur > 240 ? 60 : maxDur > 90 ? 30 : 10;
-  for (let s = 0; s < maxDur; s += stepS) g.fillText(fmt(s), pad.l + (s / maxDur) * (W - pad.l), H - 3);
-  for (const v of data.versions) {
-    if (!v.listeners) continue;
-    g.strokeStyle = VCOLORS[v.idx]; g.lineWidth = v.idx === data.winner ? 3 : 2; g.beginPath();
-    const upto = Math.ceil(v.retention.length * ease(prog));
-    v.retention.slice(0, Math.max(1, upto)).forEach((r, i) => {
-      const x = pad.l + ((i + 0.5) / maxDur) * (W - pad.l), y = pad.t + (1 - r) * (H - pad.t - pad.b);
-      i ? g.lineTo(x, y) : g.moveTo(x, y);
-    });
-    g.stroke();
+  axisTime(g, maxDur, pad.l, W, H);
+  const order = data.versions.slice().sort((a, b) => (a.idx === data.winner) - (b.idx === data.winner)); // winner on top
+  for (const v of order) {
+    if (!v.listeners || HMChart.hidden.has(v.idx)) continue;
+    const upto = Math.max(2, Math.ceil(v.retention.length * ease(prog)));
+    const pts = v.retention.slice(0, upto).map((r, i) => [pad.l + ((i + 0.5) / maxDur) * (W - pad.l), pad.t + (1 - r) * ph]);
+    const grad = g.createLinearGradient(0, pad.t, 0, H - pad.b);
+    grad.addColorStop(0, rgba(VCOLORS[v.idx], v.idx === data.winner ? 0.28 : 0.12)); grad.addColorStop(1, rgba(VCOLORS[v.idx], 0));
+    g.beginPath(); smoothPath(g, pts); g.lineTo(pts[pts.length - 1][0], H - pad.b); g.lineTo(pts[0][0], H - pad.b); g.closePath(); g.fillStyle = grad; g.fill();
+    g.save(); g.shadowColor = VCOLORS[v.idx]; g.shadowBlur = v.idx === data.winner ? 14 : 6;
+    g.strokeStyle = VCOLORS[v.idx]; g.lineWidth = v.idx === data.winner ? 3 : 2; g.lineJoin = 'round'; g.lineCap = 'round';
+    g.beginPath(); smoothPath(g, pts); g.stroke(); g.restore();
+    const last = pts[pts.length - 1]; g.fillStyle = VCOLORS[v.idx]; g.beginPath(); g.arc(last[0], last[1], 3.5, 0, Math.PI * 2); g.fill();
   }
 }
 
 function draw(cv, prog = 1) {
   const v = data.versions[+cv.dataset.v];
   const { g, W, H } = setupCanvas(cv);
-  const n = v.love.length, bw = W / n, mid = H * 0.55;
+  const n = v.love.length, bw = W / n, mid = H * 0.56, base = H - 20;
   const maxTap = Math.max(1, ...v.love, ...v.drop);
-
-  g.fillStyle = 'rgba(77,171,255,.15)';
-  for (const z of v.dropZones) g.fillRect(z.start * bw, 0, (z.end - z.start) * bw, H);
-  if (v.bestClip) { g.fillStyle = 'rgba(255,209,102,.18)'; g.fillRect(v.bestClip.start * bw, 0, (v.bestClip.end - v.bestClip.start) * bw, H); }
-
-  g.strokeStyle = css('--line'); g.beginPath(); g.moveTo(0, mid); g.lineTo(W, mid); g.stroke();
-  for (let i = 0; i < n; i++) {
-    const k = ease((prog - (i / n) * 0.45) / 0.55);   // left to right, each bar grows from the midline
-    const up = k * (v.love[i] / maxTap) * (mid - 14), down = k * (v.drop[i] / maxTap) * (H - mid - 18);
-    g.fillStyle = css('--love'); g.fillRect(i * bw + 0.5, mid - up, Math.max(1, bw - 1), up);
-    g.fillStyle = css('--drop'); g.fillRect(i * bw + 0.5, mid, Math.max(1, bw - 1), down);
+  // zones: drop zones (blue, hatched) and the best clip (gold glow), labelled
+  for (const z of v.dropZones) {
+    const x = z.start * bw, w = (z.end - z.start) * bw;
+    g.fillStyle = 'rgba(77,171,255,.10)'; g.fillRect(x, 0, w, base);
+    g.save(); g.beginPath(); g.rect(x, 0, w, base); g.clip(); g.strokeStyle = 'rgba(77,171,255,.18)'; g.lineWidth = 1;
+    for (let k = -base; k < w; k += 7) { g.beginPath(); g.moveTo(x + k, base); g.lineTo(x + k + base, 0); g.stroke(); } g.restore();
   }
-  g.strokeStyle = css('--accent'); g.lineWidth = 2; g.beginPath();
-  v.retention.slice(0, Math.max(1, Math.ceil(n * ease(prog)))).forEach((r, i) => { const x = i * bw + bw / 2, y = 8 + (1 - r) * (H - 26); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.stroke();
-  g.fillStyle = css('--muted'); g.font = '11px system-ui';
-  const stepS = n > 240 ? 60 : n > 90 ? 30 : 10;
-  for (let s = 0; s < n; s += stepS) g.fillText(fmt(s), s * bw + 2, H - 3);
-  if (playing && playing.v === v.idx && !audio.paused) { g.fillStyle = '#fff'; g.fillRect(audio.currentTime * bw, 0, 2, H); }
+  if (v.bestClip) {
+    const x = v.bestClip.start * bw, w = (v.bestClip.end - v.bestClip.start) * bw;
+    const gr = g.createLinearGradient(0, 0, 0, base); gr.addColorStop(0, 'rgba(255,209,102,.26)'); gr.addColorStop(1, 'rgba(255,209,102,.04)');
+    g.fillStyle = gr; g.fillRect(x, 0, w, base);
+    g.fillStyle = 'rgba(255,209,102,.9)'; g.font = '700 10.5px "Instrument Sans Variable", system-ui'; g.fillText('Best clip', x + 6, 13);
+  }
+  axisTime(g, n, 0, W, H);
+  // song sections the artist marked: a divider and the name at the top
+  const secs = (data.test.versions[v.idx] && data.test.versions[v.idx].sections) || [];
+  secs.forEach((x, i) => {
+    const sx = x.at * bw, ex = (i + 1 < secs.length ? secs[i + 1].at : n) * bw;
+    if (i % 2) { g.fillStyle = 'rgba(255,255,255,.025)'; g.fillRect(sx, 0, ex - sx, base); }
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(sx, 0, 1, base);
+    g.font = '600 11px "Instrument Sans Variable", system-ui'; g.fillStyle = 'rgba(235,232,245,.85)';
+    const label = x.name.length * 6.5 > ex - sx - 8 ? x.name.slice(0, Math.max(1, Math.floor((ex - sx - 8) / 6.5))) : x.name;
+    g.fillText(label, sx + 5, base - 6);
+  });
+  g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(0, mid, W, 1);
+  // taps: love grows up from the midline (pink to gold when it's hot), drops grow down (blue)
+  for (let i = 0; i < n; i++) {
+    const k = ease((prog - (i / n) * 0.45) / 0.55);
+    const up = k * (v.love[i] / maxTap) * (mid - 18), down = k * (v.drop[i] / maxTap) * (base - mid - 4);
+    const bx = i * bw + Math.min(1, bw * 0.15), bwid = Math.max(1, bw - Math.min(2, bw * 0.3)), r = Math.min(3, bwid / 2);
+    if (up > 0.5) {
+      const gr = g.createLinearGradient(0, mid - up, 0, mid); const hot = v.love[i] / maxTap;
+      gr.addColorStop(0, hot > 0.7 ? '#ffd166' : '#ff7a90'); gr.addColorStop(1, 'rgba(255,77,109,.55)');
+      g.fillStyle = gr; g.beginPath(); g.roundRect ? g.roundRect(bx, mid - up, bwid, up, [r, r, 0, 0]) : g.rect(bx, mid - up, bwid, up); g.fill();
+    }
+    if (down > 0.5) {
+      const gr = g.createLinearGradient(0, mid, 0, mid + down); gr.addColorStop(0, 'rgba(77,171,255,.5)'); gr.addColorStop(1, '#4dabff');
+      g.fillStyle = gr; g.beginPath(); g.roundRect ? g.roundRect(bx, mid + 1, bwid, down, [0, 0, r, r]) : g.rect(bx, mid + 1, bwid, down); g.fill();
+    }
+  }
+  // still listening: a glowing curve
+  const pts = v.retention.slice(0, Math.max(2, Math.ceil(n * ease(prog)))).map((r, i) => [i * bw + bw / 2, 10 + (1 - r) * (base - 18)]);
+  g.save(); g.shadowColor = '#ffd166'; g.shadowBlur = 10; g.strokeStyle = '#ffd166'; g.lineWidth = 2.4; g.lineJoin = 'round';
+  g.beginPath(); smoothPath(g, pts); g.stroke(); g.restore();
+  // play head
+  if (playing && playing.v === v.idx && !audio.paused) {
+    const x = audio.currentTime * bw; g.fillStyle = '#fff'; g.fillRect(x - 1, 0, 2, base);
+    g.beginPath(); g.arc(x, 4, 4, 0, Math.PI * 2); g.fill();
+  }
 }
 
 // ---------- playback ----------
-function play(vIdx, from, until) {
+function play(vIdx, from, until, loop = false) {
   const v = data.test.versions[vIdx]; if (!v.audioUrl) return;
   if (!audio.src.endsWith(v.audioUrl)) audio.src = v.audioUrl;
   audio.currentTime = from; audio.play();
-  playing = { v: vIdx, until };
+  playing = { v: vIdx, from, until, loop };
 }
 audio.ontimeupdate = () => {
   if (!playing) return;
-  if (playing.until != null && audio.currentTime >= playing.until) audio.pause();
-  const cv = document.querySelector(`canvas[data-v="${playing.v}"]`); if (cv) draw(cv);
+  if (playing.until != null && audio.currentTime >= playing.until) {
+    if (playing.loop) audio.currentTime = playing.from; else audio.pause();
+  }
 };
+// the play head moves smoothly (every frame while playing), not 4 times a second
+(function tick() {
+  if (playing && !audio.paused) { const cv = document.querySelector(`canvas[data-v="${playing.v}"]`); if (cv) draw(cv); }
+  requestAnimationFrame(tick);
+})();
+audio.onpause = () => { if (playing) { const cv = document.querySelector(`canvas[data-v="${playing.v}"]`); if (cv) draw(cv); } document.dispatchEvent(new Event('hm:pause')); };
 
 // ---------- clip export: cut the best clip in the browser and save it as WAV ----------
 function encodeWav(buffer, start, end) {
