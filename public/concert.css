@@ -61,3 +61,12 @@ a.btn.cta { justify-content: center; }
 @keyframes codeBounce { 0% { transform: scale(1); } 50% { transform: scale(1.06); } 100% { transform: scale(1); } }
 @keyframes codeShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
 @media (prefers-reduced-motion: reduce) { .code-input.ok, .code-input.bad { animation: none; } }
+
+/* rewards call to action (#38) */
+.cd-rewards { display: flex; gap: 18px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  background: linear-gradient(160deg, rgba(255, 209, 102, .10), transparent 60%), var(--panel); }
+.cd-rewards > div { flex: 1 1 320px; }
+.cd-rewards .eyebrow { color: var(--accent); font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; margin: 0 0 8px; }
+.cd-rewards h2 { margin-bottom: 6px; }
+.cd-rewards p { margin: 0 0 4px; }
+.cd-rewards .btn { min-height: 48px; background: linear-gradient(135deg, var(--love), #ff8a5c); color: #fff; }
