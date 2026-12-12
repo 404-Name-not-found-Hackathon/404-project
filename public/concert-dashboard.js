@@ -23,7 +23,7 @@ async function refresh() {
   $('title').textContent = `${c.artist} live`;
   $('sub').textContent = `${c.venue}${c.date ? ' · ' + c.date : ''} · ${c.setlist.length} songs`;
   $('code').textContent = c.code;
-  if (!qrSet) { qrSet = true; $('qr').src = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&data=${encodeURIComponent(`${location.origin}/c/${c.id}?code=${c.code}`)}`; }
+  if (!qrSet) { qrSet = true; $('qr').src = `/qr.svg?data=${encodeURIComponent(`${location.origin}/c/${c.id}?code=${c.code}`)}`; }
 
   $('sReviews').textContent = d.reviews;
   $('sFav').textContent = d.ranked.length ? d.songs[d.ranked[0]].title : '–';

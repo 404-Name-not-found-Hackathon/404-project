@@ -133,3 +133,11 @@ test('concert: create, code check, one review per fan, results', async () => {
   assert.deepStrictEqual(res.songs[0].tags.map(x => x.tag), ['sing-along']);
   assert.strictEqual(res.comments[0].sentiment, 'positive');
 });
+
+test('QR route returns an SVG made on our server', async () => {
+  const r = await fetch(`${BASE}/qr.svg?data=${encodeURIComponent(BASE + '/t/abc')}`);
+  assert.strictEqual(r.status, 200);
+  assert.match(r.headers.get('content-type'), /image\/svg\+xml/);
+  assert.match(await r.text(), /^<svg/);
+  assert.strictEqual((await fetch(`${BASE}/qr.svg`)).status, 400);
+});

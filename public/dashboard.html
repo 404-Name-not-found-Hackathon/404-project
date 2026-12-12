@@ -14,9 +14,21 @@
   <h1 id="title">Loading…</h1>
   <p class="lead" id="sub"></p>
 
-  <div class="panel">
-    <label style="margin-top:0">Fan link</label>
-    <div class="copy"><input id="fanLink" type="text" readonly><button class="ghost" id="copy">Copy</button></div>
+  <div class="panel share-panel">
+    <div class="share-qr"><img id="fanQr" alt="QR code: scan to join the test"><span class="muted small">Scan to join</span></div>
+    <div class="share-main">
+      <label style="margin-top:0">Fan link</label>
+      <div class="copy"><input id="fanLink" type="text" readonly><button class="ghost" id="copy">Copy</button></div>
+      <div class="share-actions">
+        <button class="ghost" id="qrFull">⛶ Show QR full screen</button>
+        <a class="btn ghost" id="csv" href="#" download>⬇ Export CSV</a>
+      </div>
+    </div>
+  </div>
+  <div class="qr-overlay hidden" id="qrOverlay" role="dialog" aria-label="QR code full screen">
+    <img id="qrBig" alt="QR code: scan to join the test">
+    <p>Scan with your phone camera to join the test</p>
+    <p class="muted small">Tap anywhere to close</p>
   </div>
 
   <div class="stats">
@@ -49,5 +61,6 @@
 <audio id="audio"></audio>
 <script src="/dashboard.js"></script>
 <script src="/stats.js"></script>
+<script src="/share.js"></script>
 </body>
 </html>
