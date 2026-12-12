@@ -10,6 +10,7 @@ const { analyze, fanReveal, CRITERIA } = require('./lib/analysis');
 const { analyzeConcert, SHOW_CRITERIA, SONG_TAGS } = require('./lib/concert');
 const A = require('./lib/accounts');
 const RW = require('./lib/rewards');
+const AI = require('./lib/assistant');
 const { qrSvg } = require('./lib/qr');
 
 const PORT = process.env.PORT || 3000;
@@ -27,6 +28,7 @@ if (fs.existsSync(DB_FILE)) db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
 db.concerts = db.concerts || {}; db.concertReviews = db.concertReviews || {};
 db.users = db.users || {}; db.authSessions = db.authSessions || {}; db.follows = db.follows || {};
 db.points = db.points || {}; db.rewards = db.rewards || {}; db.vouchers = db.vouchers || {};
+db.plans = db.plans || {};
 
 // Secret for signed audio urls: AUDIO_SECRET env, or generated once and kept in data/
 const SECRET_FILE = path.join(DATA_DIR, 'audio-secret.txt');
@@ -44,6 +46,7 @@ const LIMITS = {
   tests: +process.env.LIMIT_TESTS_PER_HOUR || 10,       // new tests / previews
   uploads: +process.env.LIMIT_UPLOADS_PER_HOUR || 40,   // audio uploads
   register: +process.env.LIMIT_SIGNUPS_PER_HOUR || 5,   // new accounts
+  plans: +process.env.LIMIT_AI_PLANS_PER_HOUR || 20,    // AI setup plans (each one is a paid API call)
 };
 const MAX_TEST_BYTES = (+process.env.MAX_TEST_MB || 100) * 1024 * 1024; // all versions of one test together
 const limiters = Object.fromEntries(Object.entries(LIMITS).map(([k, max]) => [k, A.rateLimiter({ max, windowMs: HOUR })]));
@@ -219,6 +222,118 @@ const originOf = req => `${isHttps(req) ? 'https' : 'http'}://${req.headers.host
 const voucherQr = (req, code) => `/qr.svg?data=${encodeURIComponent(`${originOf(req)}/check?code=${code}`)}`;
 const myConcerts = id => Object.values(db.concerts).filter(c => c.ownerId === id);
 
+// Creation logic shared by the normal routes and the AI setup assistant (same validation for both).
+// Each returns { status, body }.
+const R = (status, body) => ({ status, body });
+function createTest(me, b) {
+  const title = String(b.title || '').trim().slice(0, 120);
+  const artist = String(b.artist || '').trim().slice(0, 120);
+  const n = Math.max(2, Math.min(3, parseInt(b.versionCount, 10) || 2));
+  const asArtist = me && me.role === 'artist';
+  const finalArtist = artist || (asArtist ? me.name : '');
+  if (!title || !finalArtist) return R(400, { error: 'title and artist are required' });
+  const ml = parseMaxListens(b.maxListens ?? null);
+  if (!ml.ok) return R(400, { error: 'maxListens must be a whole number from 1 to 10000, or null' });
+  if (b.visibility != null && !['link', 'followers'].includes(b.visibility)) return R(400, { error: "visibility must be 'link' or 'followers'" });
+  const test = {
+    id: newId(), adminKey: newId(12), title, artist,
+    question: String(b.question || 'Which version would you add to your playlist?').slice(0, 200),
+    versions: Array.from({ length: n }, (_, i) => ({ label: String((b.labels || [])[i] || `Version ${'ABC'[i]}`).slice(0, 60), file: null, duration: null })),
+    createdAt: Date.now(),
+    ownerId: asArtist ? me.id : null, visibility: asArtist ? (b.visibility || 'link') : 'link',
+    maxListens: asArtist ? ml.value : null, listens: [], publishedAt: Date.now(),
+  };
+  test.artist = finalArtist;
+  db.tests[test.id] = test; db.sessions[test.id] = []; save();
+  return R(201, { id: test.id, adminKey: test.adminKey });
+}
+
+function createConcert(me, b) {
+  const artist = String(b.artist || '').trim().slice(0, 120), venue = String(b.venue || '').trim().slice(0, 120);
+  const setlist = (Array.isArray(b.setlist) ? b.setlist : String(b.setlist || '').split('\n'))
+    .map(x => String(x).trim().slice(0, 100)).filter(Boolean).slice(0, 40);
+  if (!artist || !venue || setlist.length < 1) return R(400, { error: 'artist, venue and at least one song are required' });
+  const c = { id: newId(), adminKey: newId(12), artist, venue, date: String(b.date || '').slice(0, 40),
+    code: String(1000 + crypto.randomInt(9000)), setlist, createdAt: Date.now(), ownerId: me && me.role === 'artist' ? me.id : null };
+  db.concerts[c.id] = c; db.concertReviews[c.id] = []; save();
+  return R(201, { id: c.id, adminKey: c.adminKey, code: c.code });
+}
+
+function createReward(me, b) {
+  if (!me) return R(401, { error: 'Not logged in' });
+  if (me.role !== 'artist') return R(403, { error: 'Only artists can offer rewards' });
+  const title = String(b.title || '').trim().slice(0, 100);
+  const cost = b.cost == null ? 100 : Number(b.cost), stock = Number(b.stock);
+  if (!title) return R(400, { error: 'Give the reward a title' });
+  if (!(Number.isInteger(cost) && cost >= 20 && cost <= 1000)) return R(400, { error: 'cost must be a whole number from 20 to 1000' });
+  if (!(Number.isInteger(stock) && stock >= 1 && stock <= 500)) return R(400, { error: 'stock must be a whole number from 1 to 500' });
+  let concertId = null;
+  if (b.concertId) {
+    const c = db.concerts[b.concertId];
+    if (!c || c.ownerId !== me.id) return R(404, { error: 'Show not found among your shows' });
+    concertId = c.id;
+  }
+  const exp = b.expiresAt ? new Date(b.expiresAt).getTime() : null;
+  if (b.expiresAt && !(exp > Date.now())) return R(400, { error: 'expiresAt must be a date in the future' });
+  const r = { id: newId(), ownerId: me.id, concertId, title, description: String(b.description || '').trim().slice(0, 280),
+    cost, stock, claimed: 0, expiresAt: exp, createdAt: Date.now(), active: true };
+  db.rewards[r.id] = r; save();
+  return R(201, myRewardJson(r));
+}
+
+// ---------- AI setup assistant helpers ----------
+const accountPlanLimit = A.rateLimiter({ max: LIMITS.plans, windowMs: HOUR });
+// per account even from localhost (each plan costs an API call)
+function overLimitAccount(kind, me) {
+  const k = `u:${me.id}`;
+  if (accountPlanLimit.blocked(k)) return true;
+  accountPlanLimit.fail(k); return false;
+}
+function assistantContext(me) {
+  return { name: me.name, bio: me.bio || '', followers: followersOf(me.id),
+    previews: testsOwnedBy(me.id).map(previewJson),
+    concerts: myConcerts(me.id).map(c => ({ id: c.id, venue: c.venue, date: c.date, setlist: c.setlist })) };
+}
+function planJson(pl) {
+  return { id: pl.id, prompt: pl.prompt, status: pl.status, source: pl.source, model: pl.model || null, error: pl.error || null,
+    summary: pl.summary, questions: pl.questions || [], warnings: pl.warnings || [], actions: pl.actions,
+    results: pl.results || null, createdAt: pl.createdAt, appliedAt: pl.appliedAt || null, url: `/assistant?plan=${pl.id}` };
+}
+// Runs the approved actions through the same functions as the normal routes. Shows first, so tickets can link to them.
+function applyPlanActions(me, actions) {
+  const concertIds = {}, results = [];
+  const order = [...actions.filter(a => a.type === 'create_concert'), ...actions.filter(a => a.type !== 'create_concert')];
+  for (const a of order) {
+    let r;
+    if (a.type === 'create_concert') {
+      r = createConcert(me, { artist: me.name, venue: a.venue, date: a.date, setlist: a.setlist });
+      if (r.status === 201) { concertIds[a.ref] = r.body.id; r.links = { dashboard: `/cd/${r.body.id}?key=${r.body.adminKey}`, fans: `/c/${r.body.id}`, code: r.body.code }; }
+    } else if (a.type === 'create_preview') {
+      r = createTest(me, { title: a.title, versionCount: a.versions, labels: a.labels, question: a.question, visibility: a.visibility, maxListens: a.maxListens });
+      if (r.status === 201) r.links = { upload: `/studio`, dashboard: `/d/${r.body.id}?key=${r.body.adminKey}`, fans: `/t/${r.body.id}` };
+    } else if (a.type === 'update_preview') {
+      const t = db.tests[a.previewId];
+      if (!t || t.ownerId !== me.id) r = R(404, { error: 'Preview not found' });
+      else {
+        if (a.title) t.title = a.title;
+        if (a.visibility) t.visibility = a.visibility;
+        if ('maxListens' in a) t.maxListens = a.maxListens;
+        save(); r = R(200, previewJson(t)); r.links = { dashboard: `/d/${t.id}?key=${t.adminKey}` };
+      }
+    } else if (a.type === 'create_reward') {
+      const concertId = a.concertRef ? (concertIds[a.concertRef] || (db.concerts[a.concertRef] && a.concertRef) || null) : null;
+      if (a.concertRef && !concertId) r = R(400, { error: 'The show for this ticket was not created' });
+      else r = createReward(me, { title: a.title, description: a.description, cost: a.cost, stock: a.stock, concertId });
+      if (r.status === 201) r.links = { studio: '/studio#rewards' };
+    } else if (a.type === 'update_profile') {
+      me.bio = a.bio; save(); r = R(200, { bio: me.bio }); r.links = { profile: `/a/${me.id}` };
+    }
+    results.push({ type: a.type, title: a.title || a.venue || a.previewTitle || (a.type === 'update_profile' ? 'Bio' : ''),
+      ok: r.status < 300, error: r.status < 300 ? null : r.body.error, links: r.links || null });
+  }
+  return results;
+}
+
 const testForFile = file => Object.values(db.tests).find(t => t.versions.some(v => v.file === file));
 function parseMaxListens(x) {
   if (x === null || x === 'never' || x === '') return { ok: true, value: null };
@@ -294,28 +409,10 @@ async function handle(req, res) {
   // Create a test: { title, artist, question?, versionCount (2-3) }
   if (req.method === 'POST' && p === '/api/tests') {
     if (overLimit('tests', req, me)) return tooMany(res, 'new tests');
-    const b = await readJson(req);
-    const title = String(b.title || '').trim().slice(0, 120);
-    const artist = String(b.artist || '').trim().slice(0, 120);
-    const n = Math.max(2, Math.min(3, parseInt(b.versionCount, 10) || 2));
-    const asArtist = me && me.role === 'artist';
-    const finalArtist = artist || (asArtist ? me.name : '');
-    if (!title || !finalArtist) return send(res, 400, { error: 'title and artist are required' });
-    const ml = parseMaxListens(b.maxListens ?? null);
-    if (!ml.ok) return send(res, 400, { error: 'maxListens must be a whole number from 1 to 10000, or null' });
-    if (b.visibility != null && !['link', 'followers'].includes(b.visibility)) return send(res, 400, { error: "visibility must be 'link' or 'followers'" });
-    const test = {
-      id: newId(), adminKey: newId(12), title, artist,
-      question: String(b.question || 'Which version would you add to your playlist?').slice(0, 200),
-      versions: Array.from({ length: n }, (_, i) => ({ label: String((b.labels || [])[i] || `Version ${'ABC'[i]}`).slice(0, 60), file: null, duration: null })),
-      createdAt: Date.now(),
-      ownerId: asArtist ? me.id : null, visibility: asArtist ? (b.visibility || 'link') : 'link',
-      maxListens: asArtist ? ml.value : null, listens: [], publishedAt: Date.now(),
-    };
-    test.artist = finalArtist;
-    db.tests[test.id] = test; db.sessions[test.id] = []; save();
-    return send(res, 201, { id: test.id, adminKey: test.adminKey });
+    const r = createTest(me, await readJson(req));
+    return send(res, r.status, r.body);
   }
+
 
   // Upload audio for one version (raw body, Content-Type audio/*). ?key=ADMIN&duration=SECONDS
   if (req.method === 'PUT' && (m = /^\/api\/tests\/([\w-]+)\/versions\/(\d)\/audio$/.exec(p))) {
@@ -458,16 +555,10 @@ async function handle(req, res) {
   // ---------- live shows (concert reviews) ----------
   // Create: { artist, venue, date?, setlist: [titles] } -> { id, adminKey, code }
   if (req.method === 'POST' && p === '/api/concerts') {
-    const b = await readJson(req);
-    const artist = String(b.artist || '').trim().slice(0, 120), venue = String(b.venue || '').trim().slice(0, 120);
-    const setlist = (Array.isArray(b.setlist) ? b.setlist : String(b.setlist || '').split('\n'))
-      .map(x => String(x).trim().slice(0, 100)).filter(Boolean).slice(0, 40);
-    if (!artist || !venue || setlist.length < 1) return send(res, 400, { error: 'artist, venue and at least one song are required' });
-    const c = { id: newId(), adminKey: newId(12), artist, venue, date: String(b.date || '').slice(0, 40),
-      code: String(1000 + crypto.randomInt(9000)), setlist, createdAt: Date.now(), ownerId: me && me.role === 'artist' ? me.id : null };
-    db.concerts[c.id] = c; db.concertReviews[c.id] = []; save();
-    return send(res, 201, { id: c.id, adminKey: c.adminKey, code: c.code });
+    const r = createConcert(me, await readJson(req));
+    return send(res, r.status, r.body);
   }
+
   if (req.method === 'GET' && (m = /^\/api\/concerts\/([\w-]+)$/.exec(p))) {
     const c = db.concerts[m[1]];
     if (!c) return send(res, 404, { error: 'Show not found' });
@@ -707,27 +798,10 @@ async function handle(req, res) {
       date: c.date, reviews: (db.concertReviews[c.id] || []).length, dashboardUrl: `/cd/${c.id}?key=${c.adminKey}` })));
   }
   if (req.method === 'POST' && p === '/api/rewards') {
-    if (!me) return send(res, 401, { error: 'Not logged in' });
-    if (me.role !== 'artist') return send(res, 403, { error: 'Only artists can offer rewards' });
-    const b = await readJson(req);
-    const title = String(b.title || '').trim().slice(0, 100);
-    const cost = b.cost == null ? 100 : Number(b.cost), stock = Number(b.stock);
-    if (!title) return send(res, 400, { error: 'Give the reward a title' });
-    if (!(Number.isInteger(cost) && cost >= 20 && cost <= 1000)) return send(res, 400, { error: 'cost must be a whole number from 20 to 1000' });
-    if (!(Number.isInteger(stock) && stock >= 1 && stock <= 500)) return send(res, 400, { error: 'stock must be a whole number from 1 to 500' });
-    let concertId = null;
-    if (b.concertId) {
-      const c = db.concerts[b.concertId];
-      if (!c || c.ownerId !== me.id) return send(res, 404, { error: 'Show not found among your shows' });
-      concertId = c.id;
-    }
-    const exp = b.expiresAt ? new Date(b.expiresAt).getTime() : null;
-    if (b.expiresAt && !(exp > Date.now())) return send(res, 400, { error: 'expiresAt must be a date in the future' });
-    const r = { id: newId(), ownerId: me.id, concertId, title, description: String(b.description || '').trim().slice(0, 280),
-      cost, stock, claimed: 0, expiresAt: exp, createdAt: Date.now(), active: true };
-    db.rewards[r.id] = r; save();
-    return send(res, 201, myRewardJson(r));
+    const r = createReward(me, await readJson(req));
+    return send(res, r.status, r.body);
   }
+
   if (req.method === 'PATCH' && (m = /^\/api\/rewards\/([\w-]+)$/.exec(p))) {
     const r = db.rewards[m[1]];
     if (!me) return send(res, 401, { error: 'Not logged in' });
@@ -798,6 +872,35 @@ async function handle(req, res) {
     return send(res, 200, { balance: balanceOf(u.id) });
   }
 
+  // ---------- AI setup assistant (#46): prompt -> proposed settings -> the artist applies them ----------
+  if (req.method === 'POST' && p === '/api/assistant/plans') {
+    if (!me) return send(res, 401, { error: 'Log in as an artist to use the assistant' });
+    if (me.role !== 'artist') return send(res, 403, { error: 'The setup assistant is for artists' });
+    const b = await readJson(req);
+    const prompt = String(b.prompt || '').trim().slice(0, 1000);
+    if (prompt.length < 5) return send(res, 400, { error: 'Tell the assistant what you want to set up' });
+    if (overLimit('plans', req, me) || overLimitAccount('plans', me)) return tooMany(res, 'AI plans');
+    const plan = { id: newId(), ownerId: me.id, prompt, createdAt: Date.now(), status: 'draft', ...(await AI.makePlan(prompt, assistantContext(me))) };
+    db.plans[plan.id] = plan; save();
+    return send(res, 201, planJson(plan));
+  }
+  if ((m = /^\/api\/assistant\/plans\/([\w-]+)(?:\/(apply|discard))?$/.exec(p))) {
+    const plan = db.plans[m[1]];
+    if (!me || !plan || plan.ownerId !== me.id) return send(res, 404, { error: 'Plan not found' });
+    if (req.method === 'GET' && !m[2]) return send(res, 200, planJson(plan));
+    if (req.method !== 'POST' || !m[2]) return send(res, 405, { error: 'Method not allowed' });
+    if (plan.status !== 'draft') return send(res, 409, { error: `This plan was already ${plan.status}`, status: plan.status });
+    if (m[2] === 'discard') { plan.status = 'discarded'; save(); return send(res, 200, planJson(plan)); }
+    const b = await readJson(req);
+    // the artist may untick or edit actions on the review page; edits go through the same validation again
+    let actions = plan.actions;
+    if (Array.isArray(b.actions)) actions = AI.normalizePlan({ actions: b.actions.filter(a => a && a.include !== false) }, assistantContext(me)).actions;
+    plan.results = applyPlanActions(me, actions);
+    plan.actions = actions; plan.status = 'applied'; plan.appliedAt = Date.now();
+    save();
+    return send(res, 200, planJson(plan));
+  }
+
   if (req.method === 'GET' && p === '/api/health') return send(res, 200, { ok: true, tests: Object.keys(db.tests).length });
 
   // Artist dashboard data
@@ -849,6 +952,7 @@ async function handle(req, res) {
     if (p === '/live') rel = '/live.html';
     if (p === '/studio') rel = '/studio.html';
     if (p === '/check') rel = '/check.html';
+    if (p === '/assistant') rel = '/assistant.html';
     if (/^\/c\/[\w-]+$/.test(p)) rel = '/concert.html';
     if (/^\/cd\/[\w-]+$/.test(p)) rel = '/concert-dashboard.html';
     if (p === '/login' || p === '/signup') rel = '/login.html';

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HypeMap · Set up with AI</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/assistant.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+</head>
+<body class="app">
+<div class="wrap studio as">
+  <header class="st-top">
+    <a class="brand" href="/"><span class="dot"></span>HYPEMAP <span class="muted small st-sub">Studio · AI setup</span></a>
+    <nav class="st-nav"><a href="/studio">← Back to studio</a></nav>
+  </header>
+
+  <section id="needLogin" class="hidden panel">
+    <h2>Log in as an artist first</h2>
+    <p class="muted">The assistant sets up your previews, shows and tickets, so it needs to know who you are.</p>
+    <a class="btn" href="/studio">Log in in the studio</a>
+  </section>
+
+  <section id="ask" class="hidden">
+    <p class="eyebrow">✨ Set up with AI</p>
+    <h1>Tell me what you want. I'll prepare the settings.</h1>
+    <p class="lead">Write it the way you'd say it to your manager. You'll see every setting before anything changes, and you choose what to apply.</p>
+    <form id="askForm" class="panel">
+      <label for="prompt">What do you want to set up?</label>
+      <textarea id="prompt" rows="5" maxlength="1000" required
+        placeholder="E.g. I have 3 mixes of my new single “Neon Rain”. Only my followers should hear it, max 300 listens. I play Hala 7 on 20 Dec: offer 10 free tickets for 100 points."></textarea>
+      <div class="as-count"><span id="count">0</span> / 1000</div>
+      <p class="small muted as-ex-title">Or start from an example:</p>
+      <div class="as-examples" id="examples"></div>
+      <p class="small err" id="askMsg" role="alert"></p>
+      <button type="submit" id="go">Prepare my setup ✨</button>
+    </form>
+  </section>
+
+  <section id="thinking" class="hidden as-thinking" aria-live="polite">
+    <div class="as-spin" aria-hidden="true"></div>
+    <p><b>Preparing your setup…</b><br><span class="muted small">This takes a few seconds.</span></p>
+  </section>
+
+  <section id="planBox" class="hidden">
+    <div class="st-head">
+      <div>
+        <p class="eyebrow">Your setup, ready to check</p>
+        <h1 id="planTitle">Here's what I'd set up</h1>
+      </div>
+      <span class="pill" id="source"></span>
+    </div>
+    <blockquote class="as-prompt" id="planPrompt"></blockquote>
+    <p class="lead" id="summary"></p>
+    <div class="as-notes" id="notes"></div>
+    <div class="as-actions" id="actions"></div>
+    <div class="as-bar" id="applyBar">
+      <p class="small muted" id="applyHint">Untick anything you don't want. You can edit every field.</p>
+      <div class="as-bar-btns">
+        <button class="ghost" id="discard" type="button">Discard</button>
+        <button id="apply" type="button">Apply selected</button>
+      </div>
+      <p class="small err" id="applyMsg" role="alert"></p>
+    </div>
+  </section>
+
+  <section id="doneBox" class="hidden">
+    <p class="eyebrow" id="doneEyebrow">Applied</p>
+    <h1 id="doneTitle">Done! Here's what changed</h1>
+    <div class="as-results" id="results"></div>
+    <div class="as-next panel" id="next"></div>
+    <a class="btn ghost" href="/assistant">✨ Set up something else</a>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/assistant.js"></script>
+</body>
+</html>
