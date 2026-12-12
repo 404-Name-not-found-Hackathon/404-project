@@ -1,0 +1,50 @@
+/* The Hype Field (cosmos.js): the canvas behind every main page, plus the landing hero that sits on it.
+   Palette: the app's own tokens, plus two for the deep field. */
+:root { --void: #06040d; --nebula: #3b1f6e; }
+
+.cosmos { position: fixed; inset: 0; width: 100vw; height: 100lvh; z-index: -1; display: block; pointer-events: none; }
+html.cosmos-on { background: var(--void); }
+html.cosmos-on body, html.cosmos-on body.app, html.cosmos-on body.fan { background: transparent; }
+/* film grain over the field (static, so it costs nothing) */
+html.cosmos-on body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .07; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+/* without WebGL: the same colours, standing still */
+html.cosmos-off body { background:
+  radial-gradient(80% 60% at 75% 10%, rgba(255, 77, 109, .22), transparent 60%),
+  radial-gradient(70% 60% at 10% 35%, rgba(59, 31, 110, .55), transparent 65%),
+  radial-gradient(60% 50% at 60% 90%, rgba(77, 171, 255, .14), transparent 60%), var(--void) fixed; }
+
+/* ---------- landing hero: the headline floats on the field ---------- */
+[data-cosmos=hero] .hero { min-height: calc(88svh - 84px); display: flex; flex-direction: column; justify-content: flex-end; max-width: none; padding: 0 0 7svh; }
+[data-cosmos=hero] .hero h1 { margin: 0; max-width: 11ch; font-size: clamp(52px, 12.5vw, 140px); line-height: .96; letter-spacing: -.042em; font-weight: 900;
+  background: linear-gradient(100deg, #fff 0%, #ffe3ea 28%, #ffb2c1 46%, #ffd98a 64%, #fff 82%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; text-wrap: balance;
+  filter: drop-shadow(0 6px 40px rgba(255, 77, 109, .28)); }
+[data-cosmos=hero] .hero .hl { color: inherit; }
+[data-cosmos=hero] .hero .lead { margin: 26px 0 0; max-width: 34ch; font-size: clamp(18px, 2.4vw, 23px); line-height: 1.45; color: #d9d6e6; }
+.tap-hint { display: inline-flex; align-items: center; gap: 12px; margin: 30px 0 0; color: #a9a4c0; font-size: 15px; }
+.tap-hint i { position: relative; width: 12px; height: 12px; border-radius: 50%; background: var(--love); box-shadow: 0 0 16px var(--love); flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .tap-hint i::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--love); opacity: 0; animation: tap-ping 2.4s var(--ease-out, ease-out) infinite; }
+  @keyframes tap-ping { 0% { transform: scale(.4); opacity: .9; } 70%, 100% { transform: scale(2.2); opacity: 0; } }
+  /* the one entrance on the page: the headline rises out of the field once */
+  [data-cosmos=hero] .hero h1, [data-cosmos=hero] .hero .lead, [data-cosmos=hero] .tap-hint { animation: hero-rise 1100ms cubic-bezier(.2, .8, .2, 1) both; }
+  [data-cosmos=hero] .hero .lead { animation-delay: 160ms; }
+  [data-cosmos=hero] .tap-hint { animation-delay: 320ms; }
+  @keyframes hero-rise { from { opacity: 0; transform: translateY(28px); } }
+}
+
+/* the two role cards: dark glass, so the field glows through */
+.cosmos-on .role-card { background: rgba(14, 11, 26, .58); border-color: rgba(255, 255, 255, .09);
+  backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 30px 80px rgba(0, 0, 0, .35); }
+.cosmos-on .role-card:hover { border-color: rgba(255, 255, 255, .18); }
+.cosmos-on .welcome-back { background: rgba(14, 11, 26, .62); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-color: rgba(255, 255, 255, .09); }
+/* other cards stay solid but sit a little deeper in the dark */
+.cosmos-on :is(.panel, .steps3 li, .tile) { background: rgba(17, 15, 27, .9); border-color: rgba(255, 255, 255, .08); }
+.cosmos-on .topnav.hn.scrolled { background: rgba(8, 6, 16, .6); }
+
+@media (max-width: 560px) {
+  [data-cosmos=hero] .hero { min-height: calc(82svh - 70px); padding-bottom: 5svh; }
+  [data-cosmos=hero] .hero h1 { font-size: clamp(50px, 15.5vw, 80px); }
+}

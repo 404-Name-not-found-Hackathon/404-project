@@ -1,4 +1,4 @@
-// HypeMap AI: the "Ask AI" pop-up on every page (artists, fans and visitors).
+// HypeMap AI: the "Ask AI" pop-up for artists and for visitors who are not logged in (not for fans).
 // Answers stream in and are rendered as safe markdown. Suggestions: as buttons when the chat is empty, in the 💡 menu
 // at any time, and as follow-up chips after every answer. Artists get plan cards with Review / Apply.
 // Ctrl/⌘+K opens it. No libraries.
@@ -338,6 +338,7 @@
 
   function start(user) {
     me = user; mode = !me ? 'guest' : me.role === 'artist' ? 'artist' : 'fan';
+    if (mode === 'fan') return; // fans don't get the assistant: it is for artists (and visitors deciding to sign up)
     const who = me ? me.id : 'guest';
     if (state.who && state.who !== who) state.messages = []; // a different account: start fresh
     state.who = who; persist();
