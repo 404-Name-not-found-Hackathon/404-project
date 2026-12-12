@@ -60,3 +60,20 @@ test('makePlan uses DeepSeek when there is a key, and falls back to rules when i
   assert.strictEqual((await AI.makePlan('3 versions of "X"', ctx, ok)).source, 'rules', 'no key: rules, no call');
   if (old !== undefined) process.env.DEEPSEEK_API_KEY = old;
 });
+
+test('without AI, a change is read first and the original request fills in the rest', async () => {
+  const p = await AI.makePlan('make it 500 listens', ctx, undefined, { prompt: 'Test 3 versions of "Neon Rain 2", followers only, 300 listens', actions: [] });
+  const pv = p.actions[0];
+  assert.strictEqual(p.source, 'rules'); assert.strictEqual(pv.maxListens, 500); assert.strictEqual(pv.versions, 3); assert.strictEqual(pv.visibility, 'followers');
+});
+
+test('rules fallback understands common changes', async () => {
+  const base = { prompt: 'Make a preview of "Glass Heart" with 2 versions, only for my followers, first 200 fans. Offer 10 free tickets.', actions: [] };
+  const a = (await AI.makePlan('No listen limit', ctx, undefined, base)).actions;
+  assert.strictEqual(a[0].maxListens, null); assert.strictEqual(a[0].visibility, 'followers');
+  const b = (await AI.makePlan('Drop the tickets', ctx, undefined, base)).actions;
+  assert.ok(!b.some(x => x.type === 'create_reward'));
+  const c = (await AI.makePlan('Add a third version', ctx, undefined, base)).actions;
+  assert.strictEqual(c[0].versions, 3);
+  assert.strictEqual(AI.rulesPlan('2 versions of "X", anyone can listen', ctx).actions[0].visibility, 'link');
+});

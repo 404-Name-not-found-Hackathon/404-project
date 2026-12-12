@@ -44,13 +44,51 @@ $('examples').onclick = e => {
 };
 $('prompt').oninput = () => { $('count').textContent = $('prompt').value.length; };
 
+// "thinking" steps while the plan is made: they advance on a timer and the last one waits for the answer
+const STEPS = ['Reading your request', 'Looking at your previews, shows and followers', 'Choosing the settings', 'Writing your plan'];
+const REFINE_STEPS = ['Reading your change', 'Updating the plan', 'Checking every setting'];
+let stepTimer = null;
+function startThinking(steps) {
+  $('steps').innerHTML = steps.map(t => `<li>${esc(t)}…</li>`).join('');
+  const items = [...$('steps').children]; let i = 0;
+  items[0].classList.add('on');
+  clearInterval(stepTimer);
+  stepTimer = setInterval(() => {
+    if (i >= items.length - 1) return clearInterval(stepTimer);
+    items[i].classList.remove('on'); items[i].classList.add('done'); i++; items[i].classList.add('on');
+  }, 1100);
+  show('thinking');
+}
+function stopThinking() { clearInterval(stepTimer); show('thinking', false); }
+
+async function requestPlan(body, steps) {
+  startThinking(steps);
+  const r = await api('/api/assistant/plans', { method: 'POST', body: JSON.stringify(body) });
+  stopThinking();
+  return r;
+}
+
 $('askForm').onsubmit = async e => {
   e.preventDefault();
   $('askMsg').textContent = '';
-  show('ask', false); show('thinking');
-  const r = await api('/api/assistant/plans', { method: 'POST', body: JSON.stringify({ prompt: $('prompt').value }) });
-  show('thinking', false);
+  show('ask', false);
+  const r = await requestPlan({ prompt: $('prompt').value }, STEPS);
   if (!r.ok) { show('ask'); $('askMsg').textContent = r.data.error || 'Something went wrong. Try again.'; return; }
+  history.replaceState(null, '', r.data.url);
+  render(r.data);
+};
+
+// talk to the plan: "make it 500 listens", "drop the tickets"
+const QUICK = ['Make it followers only', 'No listen limit', 'Drop the tickets', 'Add a third version'];
+$('quick').innerHTML = QUICK.map(q => `<button type="button" class="chip ghost">${esc(q)}</button>`).join('');
+$('quick').onclick = e => { const b = e.target.closest('button'); if (b) { $('refine').value = b.textContent; $('refineForm').requestSubmit(); } };
+$('refineForm').onsubmit = async e => {
+  e.preventDefault();
+  const change = $('refine').value.trim(); if (change.length < 3) return $('refine').focus();
+  show('planBox', false); window.scrollTo(0, 0);
+  const r = await requestPlan({ prompt: change, refine: plan.id }, REFINE_STEPS);
+  if (!r.ok) { show('planBox'); toast(r.data.error || 'Could not update the plan'); return; }
+  $('refine').value = '';
   history.replaceState(null, '', r.data.url);
   render(r.data);
 };
@@ -109,8 +147,8 @@ function render(p) {
   ['ask', 'thinking', 'needLogin'].forEach(id => show(id, false));
   if (p.status === 'applied' || p.status === 'discarded') return renderDone(p);
   show('planBox');
-  $('planPrompt').textContent = `“${p.prompt}”`;
-  $('source').textContent = p.source === 'deepseek' ? '✨ by DeepSeek AI' : '⚙️ basic plan, without AI';
+  $('planPrompt').innerHTML = `“${esc(p.prompt)}”${(p.changes || []).map(c => `<span class="as-change">→ ${esc(c)}</span>`).join('')}`;
+  $('source').textContent = p.source === 'deepseek' ? `✨ AI plan · ${p.model || 'DeepSeek'}` : '⚙️ basic plan, without AI';
   $('source').className = `pill ${p.source === 'deepseek' ? 'live' : 'fol'}`;
   $('summary').textContent = p.summary || '';
   $('notes').innerHTML = [
@@ -121,6 +159,8 @@ function render(p) {
   $('actions').innerHTML = p.actions.length ? p.actions.map(card).join('')
     : '<div class="panel st-empty"><p>Nothing to set up yet. <a href="/assistant">Try again with more details</a>.</p></div>';
   show('applyBar', p.actions.length > 0);
+  // cards come in one after the other
+  [...document.querySelectorAll('.as-card')].forEach((c, i) => { c.style.setProperty('--d', `${i * 90}ms`); c.classList.add('in'); });
   updateCount();
 }
 function updateCount() {
@@ -169,6 +209,7 @@ $('apply').onclick = async () => {
   const r = await api(`/api/assistant/plans/${plan.id}/apply`, { method: 'POST', body: JSON.stringify({ actions }) });
   if (!r.ok) { $('applyMsg').textContent = r.data.error || 'Could not apply. Try again.'; updateCount(); return; }
   renderDone(r.data);
+  if ((r.data.results || []).some(x => x.ok) && window.HMShare) HMShare.confetti();
 };
 $('discard').onclick = async () => {
   if (!confirm('Discard this plan? Nothing will be changed.')) return;
@@ -182,6 +223,10 @@ function renderDone(p) {
   plan = p;
   show('planBox', false); show('doneBox');
   window.scrollTo(0, 0);
+  if (p.status === 'replaced') {
+    $('doneEyebrow').textContent = 'Updated'; $('doneTitle').textContent = 'This plan was changed into a newer one';
+    $('results').innerHTML = ''; $('next').innerHTML = '<p class="muted">Start again, or find your previews in the studio.</p>'; return;
+  }
   if (p.status === 'discarded') {
     $('doneEyebrow').textContent = 'Discarded'; $('doneTitle').textContent = 'Nothing was changed';
     $('results').innerHTML = ''; $('next').innerHTML = `<p class="muted">Your request was: “${esc(p.prompt)}”</p>`; return;

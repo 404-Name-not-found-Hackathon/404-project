@@ -295,7 +295,7 @@ function assistantContext(me) {
     concerts: myConcerts(me.id).map(c => ({ id: c.id, venue: c.venue, date: c.date, setlist: c.setlist })) };
 }
 function planJson(pl) {
-  return { id: pl.id, prompt: pl.prompt, status: pl.status, source: pl.source, model: pl.model || null, error: pl.error || null,
+  return { id: pl.id, prompt: pl.prompt, changes: pl.changes || [], parentId: pl.parentId || null, status: pl.status, source: pl.source, model: pl.model || null, error: pl.error || null,
     summary: pl.summary, questions: pl.questions || [], warnings: pl.warnings || [], actions: pl.actions,
     results: pl.results || null, createdAt: pl.createdAt, appliedAt: pl.appliedAt || null, url: `/assistant?plan=${pl.id}` };
 }
@@ -879,8 +879,19 @@ async function handle(req, res) {
     const b = await readJson(req);
     const prompt = String(b.prompt || '').trim().slice(0, 1000);
     if (prompt.length < 5) return send(res, 400, { error: 'Tell the assistant what you want to set up' });
+    // { refine: planId }: change an earlier draft ("make it 500 listens", "drop the tickets") instead of starting over
+    let parent = null;
+    if (b.refine) {
+      parent = db.plans[b.refine];
+      if (!parent || parent.ownerId !== me.id) return send(res, 404, { error: 'Plan not found' });
+      if (parent.status !== 'draft') return send(res, 409, { error: `That plan was already ${parent.status}` });
+    }
     if (overLimit('plans', req, me) || overLimitAccount('plans', me)) return tooMany(res, 'AI plans');
-    const plan = { id: newId(), ownerId: me.id, prompt, createdAt: Date.now(), status: 'draft', ...(await AI.makePlan(prompt, assistantContext(me))) };
+    const history = parent ? { prompt: parent.prompt, summary: parent.summary, actions: parent.actions } : null;
+    const made = await AI.makePlan(prompt, assistantContext(me), undefined, history);
+    const plan = { id: newId(), ownerId: me.id, prompt: parent ? parent.prompt : prompt, changes: parent ? [...(parent.changes || []), prompt] : [],
+      parentId: parent ? parent.id : null, createdAt: Date.now(), status: 'draft', ...made };
+    if (parent) parent.status = 'replaced';
     db.plans[plan.id] = plan; save();
     return send(res, 201, planJson(plan));
   }
