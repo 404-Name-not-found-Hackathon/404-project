@@ -1,5 +1,8 @@
 // Public artist profile /a/:id with a Follow button and their previews. API: docs/accounts-spec.md
 (() => {
+  let GENRES = {};
+  const genreLabel = k => GENRES[k] || k;
+  const genresReady = fetch('/api/genres').then(r => r.json()).then(d => { GENRES = Object.fromEntries(d.genres.map(g => [g.key, g.label])); }).catch(() => {});
   const $ = id => document.getElementById(id);
   const { esc, api, toast } = HM;
   const artistId = decodeURIComponent(location.pathname.split('/').pop());
@@ -13,6 +16,7 @@
       $('profile').innerHTML = `<p class="eyebrow">Artist</p><h1>Artist not found</h1><p class="lead">The link may be wrong. <a href="/feed">Find artists</a></p>`;
       return;
     }
+    await genresReady;
     data = r.data; const a = data.artist, own = me && me.id === a.id;
     document.title = `${a.name} · HypeMap`;
     const btn = own ? `<a class="btn ghost" href="/studio">Edit in Studio</a>`
@@ -20,8 +24,9 @@
       : me.role === 'listener' ? `<button type="button" class="follow${data.following ? ' on' : ''}" id="followBtn" aria-pressed="${data.following}">${data.following ? 'Following' : 'Follow'}</button>` : '';
     $('profile').innerHTML = `
       <p class="eyebrow">Artist</p>
-      <div class="phead"><span class="avatar big" aria-hidden="true">${esc(a.name.trim().charAt(0).toUpperCase())}</span>
-        <div><h1>${esc(a.name)}</h1><span class="pstats" id="fcount">${count(data.followers)}</span></div></div>
+      <div class="phead">${HMAvatar.html(a, 'big')}
+        <div><h1>${esc(a.name)}</h1><span class="pstats" id="fcount">${count(data.followers)}</span>
+          ${(a.genres || []).length ? `<span class="gtags">${a.genres.map(g => `<span class="gtag">${esc(genreLabel(g))}</span>`).join('')}</span>` : ''}</div></div>
       ${a.bio ? `<p class="pbio">${esc(a.bio)}</p>` : ''}
       <div class="pactions">${btn}<button type="button" class="ghost" id="shareBtn">Share</button></div>`;
     $('shareBtn').onclick = share;
@@ -33,10 +38,11 @@
   function renderPreviews() {
     $('pvTitle').classList.remove('hidden');
     $('previews').innerHTML = data.previews.length ? data.previews.map(p => `
-      <a class="pcard${p.expired ? ' expired' : ''}" href="/t/${esc(p.id)}">
+      <a class="pcard${p.expired && p.mine !== 'reviewed' ? ' expired' : ''}${p.mine === 'reviewed' ? ' reviewed' : ''}" href="/t/${esc(p.id)}">
         <div><h3>“${esc(p.title)}”</h3><span class="by">${p.versions} versions${p.visibility === 'followers' ? ' · followers only' : ''}</span></div>
-        <span class="go">${p.expired ? 'Locked' : 'Listen →'}</span>
-        <div class="badges">${p.expired ? '<span class="chip">Expired</span>' : p.listensLeft != null ? `<span class="chip hot">⏳ ${p.listensLeft} left</span>` : '<span class="chip">Open</span>'}</div></a>`).join('')
+        <span class="go">${p.mine === 'reviewed' ? 'See results →' : p.expired ? 'Locked' : p.mine === 'started' ? 'Finish →' : 'Listen →'}</span>
+        <div class="badges">${p.mine === 'reviewed' ? '<span class="chip ok">✓ Reviewed</span>' : p.mine === 'started' ? '<span class="chip hot">▶ Not finished</span>' : ''}${
+          p.mine === 'reviewed' ? '' : p.expired ? '<span class="chip">Expired</span>' : p.listensLeft != null ? `<span class="chip hot">⏳ ${p.listensLeft} left</span>` : '<span class="chip">Open</span>'}</div></a>`).join('')
       : `<div class="panel empty"><p class="muted">No previews yet. Follow to hear the next one first.</p></div>`;
   }
 

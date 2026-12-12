@@ -50,9 +50,7 @@ a.pcard:active { transform: scale(.99); }
 .search label { margin: 0 0 6px; }
 .arow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
-.avatar { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 18px; color: #0b0b0f;
-  background: linear-gradient(135deg, var(--accent), var(--love)); }
-.avatar.big { width: 84px; height: 84px; font-size: 34px; }
+/* .avatar lives in style.css (shared with studio and dashboard) */
 .arow a { color: var(--text); font-weight: 700; text-decoration: none; }
 .arow small { display: block; color: var(--muted); font-size: 13px; }
 .follow { min-height: 44px; padding: 0 18px; font-size: 14px; }
@@ -63,9 +61,8 @@ a.pcard:active { transform: scale(.99); }
 .pbio { margin: 0 0 18px; color: var(--text); white-space: pre-line; }
 .pactions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 26px; }
 .pactions .follow { min-height: 48px; font-size: 16px; padding: 0 26px; }
-.skel { height: 74px; border-radius: 16px; background: linear-gradient(90deg, var(--panel) 25%, #1f1f29 50%, var(--panel) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite linear; }
-@keyframes shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+/* loading cards: the shape only; the shimmer is the shared one from style.css (#28) */
+.skel { height: 74px; border-radius: 16px; }
 @media (max-width: 420px) { .nav-links a, .nav-out { padding: 0 9px; font-size: 14px; } }
 
 /* Log in / sign up pop-up (auth-modal.js) */
@@ -90,3 +87,42 @@ html.modal-open { overflow: hidden; }
 @keyframes authOut { to { opacity: 0; transform: translateY(10px) scale(.97); } }
 @keyframes authFade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .auth-modal[open], .auth-modal.closing, .auth-modal::backdrop, .auth-modal.closing::backdrop { animation: none; } }
+
+/* nav: your own photo next to the links */
+.nav-me { display: inline-flex; border-radius: 50%; min-height: 44px; align-items: center; }
+.nav-me:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* feed: "your photo" row under the greeting */
+.me-row { display: flex; align-items: center; gap: 14px; margin: -8px 0 22px; }
+.me-row .small-btn { min-height: 44px; padding: 0 16px; font-size: 14px; }
+/* feed cards: the artist's photo beside the name */
+.pcard .by { display: inline-flex; align-items: center; gap: 8px; }
+
+/* a preview you already reviewed: green edge + tick, so it stands apart from the new ones */
+.pcard.reviewed { border-color: rgba(52, 211, 153, .35); background: linear-gradient(90deg, rgba(52, 211, 153, .07), transparent 55%), var(--panel); }
+.pcard.reviewed .go { color: #6ee7b7; }
+
+/* Fan tickets (feed.js) */
+.tickets { margin: 32px 0 8px; scroll-margin-top: 80px; }
+.ticket { display: flex; align-items: stretch; border-radius: 18px; overflow: hidden; border: 1px solid rgba(255, 209, 102, .3);
+  background: linear-gradient(135deg, rgba(255, 77, 109, .12), rgba(255, 209, 102, .08)) , var(--panel); }
+.tk-stub { display: grid; place-items: center; width: 64px; flex: none; font-size: 28px; border-right: 2px dashed rgba(255, 209, 102, .35); }
+.tk-main { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; min-width: 0; }
+.tk-main b { font-size: 17px; }
+.tk-main span, .tk-main small { color: var(--muted); font-size: 14px; }
+.tk-main em { font-style: normal; color: #6ee7b7; font-weight: 600; font-size: 14px; margin-top: 4px; }
+.tk-next { margin-top: 10px; }
+#me { scroll-margin-top: 80px; }
+/* Feed: artists you might like + genre picker */
+.recs { margin: 28px 0 8px; }
+.recs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.recs-head h2 { margin: 0; font-size: 22px; }
+.genre-pick { margin-bottom: 14px; }
+.genre-pick p { margin: 0 0 10px; }
+.gchips { display: flex; flex-wrap: wrap; gap: 8px; }
+.app .gchip.ghost { min-height: 44px; padding: 0 16px; border-radius: 99px; font-size: 15px; font-weight: 600; box-shadow: none; }
+.app .gchip.ghost[aria-pressed="true"] { background: var(--accent); color: #0b0b0f; border-color: var(--accent); font-weight: 800; }
+.arow .because { color: var(--muted); }
+.gtags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.gtag { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.gtag.hit { color: var(--accent); border-color: rgba(255, 209, 102, .45); background: rgba(255, 209, 102, .08); }
+.phead .gtags { margin-top: 8px; }

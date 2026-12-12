@@ -52,7 +52,7 @@
     const V = d.versions, C = d.criteria;
     const sigBest = Object.fromEntries(d.comparisons.map(c => [c.key, c.significant ? c.best : null]));
     const cmp = Object.fromEntries(d.comparisons.map(c => [c.key, c]));
-    const table = `
+    const table = !C.length ? '<p class="muted">Fans aren’t asked to rate this preview. Turn ratings on in Studio → Edit.</p>' : `
       <div class="stable" style="--cols:${V.length}">
         <div class="sh"></div>${V.map(v => `<div class="sh"><b>${esc(v.label)}</b><span class="muted small">${v.raters} raters</span></div>`).join('')}
         ${C.map(c => `

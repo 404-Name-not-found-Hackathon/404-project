@@ -87,3 +87,43 @@ textarea { resize: vertical; }
 .vrow .vstat { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
 .vrow .vstat.s-redeemed { color: #6ee7b7; }
 @media (min-width: 700px) { .vrow { grid-template-columns: minmax(0, 1fr) 110px 200px; } .vrow .vstat { grid-column: auto; text-align: right; } }
+
+/* profile photo in the Profile panel */
+.st-photo { display: flex; gap: 16px; align-items: center; margin: 14px 0 6px; }
+.st-photo > div { display: grid; gap: 4px; }
+.st-photo-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.st-photo-btns button { min-height: 44px; padding: 0 16px; font-size: 14px; }
+
+/* "What fans rate" chips (create form + edit panel) */
+.st-hint { margin: 8px 0 0; }
+.pv-crit { margin-top: 12px; }
+.pv-crit > label { display: block; margin-bottom: 6px; }
+
+/* Tickets: guest list + top fans (studio-rewards.js) */
+.guest { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.guest .g-main, .fan-row .f-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.guest b, .fan-row .f-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guest small, .fan-row small { color: var(--muted); font-size: 13px; }
+.g-copy { justify-self: start; margin-top: 4px; }
+.st-fans { margin-top: 28px; }
+.fan-list { display: grid; gap: 8px; margin-top: 14px; }
+.fan-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+.fan-row .rank { width: 28px; text-align: center; font-weight: 800; color: var(--muted); flex: none; }
+.fan-row .rank.top { font-size: 20px; }
+.fan-row .chip { display: inline-block; margin-top: 4px; font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); align-self: flex-start; }
+.fan-row .f-main b + .chip { margin: 0 0 0 4px; vertical-align: 1px; }
+.fan-row .chip.ok { color: #6ee7b7; border-color: rgba(52, 211, 153, .4); }
+.fan-row .f-act { flex: none; }
+.give-pick { display: flex; gap: 6px; align-items: center; }
+.give-pick select { height: 44px !important; max-width: 180px; font-size: 14px; }
+.app .give { min-height: 44px; }
+@media (max-width: 560px) {
+  .fan-row { flex-wrap: wrap; }
+  .fan-row .f-act { width: 100%; padding-left: 40px; }
+  .give-pick { width: 100%; }
+  .give-pick select { flex: 1; max-width: none; }
+  .fan-row .f-act > .give, .fan-row .f-act > .ghost { width: 100%; justify-content: center; }
+}
+.fan-list .skel { height: 68px; border-radius: 16px; }
+/* genres in the profile panel */
+.st-genres { margin-top: 14px; }

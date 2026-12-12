@@ -43,7 +43,10 @@
 <main class="screen hidden" id="player">
   <div class="topbar">
     <div class="dots" id="dots"></div>
-    <button class="icon-btn" id="pause" aria-label="Pause">❚❚</button>
+    <div class="top-actions">
+      <button class="ghost skip-btn" id="skipV" aria-label="Skip the rest of this version">Skip ⏭</button>
+      <button class="icon-btn" id="pause" aria-label="Pause">❚❚</button>
+    </div>
   </div>
   <div class="track">
     <p class="eyebrow" id="step"></p>
@@ -120,12 +123,14 @@
       <div class="panel badge-card pop" id="badgeCard"></div>
     </div>
   </div>
-  <div class="dock"><button id="share" class="cta">Share with a friend</button></div>
+  <div class="dock"><button id="share" class="cta">Share with a friend</button>
+    <a class="btn ghost wide home-btn" id="homeBtn" href="/">← Back to HypeMap</a></div>
 </main>
 
 <div id="fx" aria-hidden="true"></div>
 <audio id="audio" preload="auto" playsinline></audio>
 <script src="/sharecard.js"></script>
+<script src="/motion.js"></script>
 <script src="/listen.js"></script>
 </body>
 </html>
