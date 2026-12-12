@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { aggregate } = require('./lib/aggregate');
 const { producerNotes } = require('./lib/ai');
 const { analyze, fanReveal, CRITERIA, criteriaFor } = require('./lib/analysis');
+const G = require('./lib/genres');
 const { analyzeConcert, SHOW_CRITERIA, SONG_TAGS } = require('./lib/concert');
 const A = require('./lib/accounts');
 const RW = require('./lib/rewards');
@@ -161,7 +162,7 @@ function imageType(buf) {
   return null;
 }
 function userJson(u, self = false) {
-  const j = { id: u.id, role: u.role, name: u.name, bio: u.bio || '', avatarUrl: avatarUrl(u) };
+  const j = { id: u.id, role: u.role, name: u.name, bio: u.bio || '', avatarUrl: avatarUrl(u), genres: u.genres || [] };
   if (self) j.email = u.email;
   return j;
 }
@@ -789,6 +790,7 @@ async function handle(req, res) {
         me.name = name;
       }
       if (b.bio != null) me.bio = String(b.bio).trim().slice(0, 280);
+      if (b.genres != null) { const g = G.parseGenres(b.genres, me.role); if (!g.ok) return send(res, 400, { error: g.error }); me.genres = g.value; }
       save();
     }
     return send(res, 200, { user: userJson(me, true) });
@@ -818,6 +820,15 @@ async function handle(req, res) {
     db.follows[me.id] = req.method === 'POST' ? [...new Set([...list, a.id])] : list.filter(x => x !== a.id);
     save();
     return send(res, 200, { following: req.method === 'POST', followers: followersOf(a.id) });
+  }
+  // The genre list (labels for the chips) and "who to follow" for a listener, based on genres
+  if (req.method === 'GET' && p === '/api/genres') return send(res, 200, { genres: G.GENRES, max: G.MAX });
+  if (req.method === 'GET' && p === '/api/me/recommendations') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (me.role !== 'listener') return send(res, 403, { error: 'Recommendations are for listeners' });
+    const recs = G.recommend({ users: db.users, follows: db.follows, me, followersOf });
+    return send(res, 200, recs.map(r => ({ ...userJson(r.artist), followers: r.followers, because: r.because,
+      previews: testsOwnedBy(r.artist.id).filter(t => isReady(t) && canAccess(t, me)).length })));
   }
   if (req.method === 'GET' && p === '/api/feed') {
     if (!me) return send(res, 401, { error: 'Not logged in' });

@@ -125,3 +125,5 @@ textarea { resize: vertical; }
   .fan-row .f-act > .give, .fan-row .f-act > .ghost { width: 100%; justify-content: center; }
 }
 .fan-list .skel { height: 68px; border-radius: 16px; }
+/* genres in the profile panel */
+.st-genres { margin-top: 14px; }

@@ -28,6 +28,16 @@
     <div id="tkList" class="cards"></div>
   </section>
 
+  <section class="recs" id="recs" aria-labelledby="recTitle">
+    <div class="recs-head"><h2 id="recTitle">Artists you might like</h2>
+      <button type="button" class="ghost small-btn" id="tuneBtn" aria-expanded="false" aria-controls="genrePick">🎚️ My genres</button></div>
+    <div class="genre-pick hidden" id="genrePick">
+      <p class="muted small" id="pickHint">Pick what you listen to (up to 5). Recommendations follow your picks and the artists you follow.</p>
+      <div class="gchips" id="gchips" role="group" aria-label="Your genres"></div>
+    </div>
+    <div id="recList" class="cards" aria-live="polite"></div>
+  </section>
+
   <div class="search">
     <label for="q"><b>Find artists to follow</b></label>
     <input id="q" type="search" placeholder="Search by name" autocomplete="off">

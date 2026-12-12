@@ -112,3 +112,17 @@ html.modal-open { overflow: hidden; }
 .tk-main em { font-style: normal; color: #6ee7b7; font-weight: 600; font-size: 14px; margin-top: 4px; }
 .tk-next { margin-top: 10px; }
 #me { scroll-margin-top: 80px; }
+/* Feed: artists you might like + genre picker */
+.recs { margin: 28px 0 8px; }
+.recs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.recs-head h2 { margin: 0; font-size: 22px; }
+.genre-pick { margin-bottom: 14px; }
+.genre-pick p { margin: 0 0 10px; }
+.gchips { display: flex; flex-wrap: wrap; gap: 8px; }
+.app .gchip.ghost { min-height: 44px; padding: 0 16px; border-radius: 99px; font-size: 15px; font-weight: 600; box-shadow: none; }
+.app .gchip.ghost[aria-pressed="true"] { background: var(--accent); color: #0b0b0f; border-color: var(--accent); font-weight: 800; }
+.arow .because { color: var(--muted); }
+.gtags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.gtag { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.gtag.hit { color: var(--accent); border-color: rgba(255, 209, 102, .45); background: rgba(255, 209, 102, .08); }
+.phead .gtags { margin-top: 8px; }

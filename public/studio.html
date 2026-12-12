@@ -156,6 +156,8 @@
       <form id="profileForm">
         <label for="pName">Artist name</label><input id="pName" type="text" maxlength="80" required>
         <label for="pBio">Bio</label><textarea id="pBio" maxlength="280" rows="3"></textarea>
+        <fieldset class="st-field st-genres"><legend>Genres <span class="muted small">(up to 3: fans who like them get you as a suggestion)</span></legend>
+          <div class="st-chips" id="pGenres"></div></fieldset>
         <p class="small muted" id="pMsg" role="status"></p>
         <button type="submit">Save profile</button>
       </form>
