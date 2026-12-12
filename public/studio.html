@@ -132,8 +132,12 @@
       <p><a class="btn ghost" href="/check">🎟️ Open the door check →</a></p>
     </section>
 
-    <details class="panel st-profile">
+    <details class="panel st-profile" id="profile">
       <summary><b>Profile</b> <span class="muted small">name and bio fans see</span></summary>
+      <div class="st-photo"><span id="pAvatar"></span>
+        <div><b>Profile photo</b><span class="muted small">Fans see it on your page, in their feed and next to your previews.</span>
+          <div class="st-photo-btns"><button type="button" class="ghost" id="pAvBtn">Upload photo</button>
+            <button type="button" class="ghost hidden" id="pAvDel">Remove</button></div></div></div>
       <form id="profileForm">
         <label for="pName">Artist name</label><input id="pName" type="text" maxlength="80" required>
         <label for="pBio">Bio</label><textarea id="pBio" maxlength="280" rows="3"></textarea>
@@ -145,6 +149,7 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script src="/rewards-api.js"></script>
+<script src="/avatar.js"></script>
 <script src="/studio.js"></script>
 <script src="/studio-rewards.js"></script>
 <script src="/dropzone.js"></script>

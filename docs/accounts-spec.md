@@ -85,3 +85,10 @@ Adds demo accounts, all with password `demo1234`: `artist@demo.hm` (owns the dem
 - Signed audio links last about 2 h. When one fails, the page calls `POST /api/tests/:id/start` again: for someone who already started it is free (no new listen, works even after expiry) and returns fresh links. `listen.js` does this on the audio `error` event and resumes at the same second.
 - Abuse limits per client IP (the last `X-Forwarded-For` entry) and per account: 10 new tests, 40 uploads and 5 sign-ups per hour (`429 {rateLimited: true}`), and at most 100 MB of audio per test (`413`). Override with `LIMIT_TESTS_PER_HOUR`, `LIMIT_UPLOADS_PER_HOUR`, `LIMIT_SIGNUPS_PER_HOUR` and `MAX_TEST_MB`. Requests from localhost (seed, tests) are not limited.
 
+
+## Profile photos
+- `PUT /api/me/avatar`, body = the image (`image/png`, `image/jpeg` or `image/webp`, max 2 MB). The type is checked by the file's first bytes; SVG is refused. Every user object (`userJson`) now has `avatarUrl` (`/avatars/<file>` or `null`). Previews add `artistAvatar`; `/api/tests/:id/listeners` adds `avatarUrl` per follower.
+- `DELETE /api/me/avatar` removes it. A new upload replaces the old file. Files live in `data/avatars/`, and `/avatars/<file>` is served with a one-year cache (the name changes with every upload).
+- The page crops the photo to a centred square and shrinks it to 256×256 WebP (JPEG on Safari) before uploading (`public/avatar.js`, `HMAvatar.choose()`). `HMAvatar.html(user, size)` draws the photo, or the first letter when there is none.
+- Where it's changed: Studio → Profile (artists), the top of `/feed` (fans). The photo in the top nav links there.
+- Demo accounts get illustrated, abstract avatars (`scripts/demo-avatars.js`, never photos of real people) from `npm run seed:avatars`, which `seed`, `seed:showcase` and `SEED_SHOWCASE=1` also run. It only fills accounts that have no photo, and leaves about 1 in 7 fans without one.

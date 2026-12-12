@@ -14,6 +14,7 @@
     t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2500);
   }
   const here = location.pathname;
+  const meAv = (me, href) => window.HMAvatar ? `<a class="nav-me" href="${href}" title="Your profile photo" aria-label="Your profile photo">${HMAvatar.html(me, 'sm')}</a>` : '';
   function render(me) {
     const nav = document.getElementById('topnav'); if (!nav) return;
     const link = (href, label, extra = '') => `<a href="${href}"${here === href || here.startsWith(href + '/') ? ' aria-current="page"' : ''} ${extra}>${label}</a>`;
@@ -21,8 +22,8 @@
     const right = !me
       ? `${link(`/login?next=${next}`, 'Log in')}<a class="nav-cta" href="/signup?next=${next}">Sign up</a>`
       : me.role === 'artist'
-        ? `${link('/studio', 'Studio')}${link(`/a/${me.id}`, 'My profile')}<button type="button" class="nav-out ghost" id="navOut">Log out</button>`
-        : `${link('/feed', 'Feed')}<button type="button" class="nav-out ghost" id="navOut">Log out</button>`;
+        ? `${link('/studio', 'Studio')}${link(`/a/${me.id}`, 'My profile')}<button type="button" class="nav-out ghost" id="navOut">Log out</button>${meAv(me, '/studio#profile')}`
+        : `${link('/feed', 'Feed')}<button type="button" class="nav-out ghost" id="navOut">Log out</button>${meAv(me, '/feed#me')}`;
     nav.innerHTML = `<a class="nav-brand" href="${me ? (me.role === 'artist' ? '/studio' : '/feed') : '/'}"><span class="dot"></span>HYPEMAP</a><div class="nav-links">${right}</div>`;
     const out = document.getElementById('navOut');
     if (out) out.onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
