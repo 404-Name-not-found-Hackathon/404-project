@@ -15,8 +15,14 @@ h2 { font-size: 20px; margin: 0 0 12px; }
 p.lead { color: var(--muted); font-size: 18px; margin: 0 0 28px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
 label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
-input[type=text], select { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
-  background: #0f0f14; color: var(--text); font-size: 16px; }
+/* every one-line field is the same: 48px tall, same padding, corners and type (pages used to differ by 1-6px) */
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=search], input[type=url],
+input[type=date], input[type=time], input[type=datetime-local], input[type=tel], input:not([type]), select, textarea {
+  width: 100%; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line);
+  background: #0f0f14; color: var(--text); font: inherit; font-size: 16px; line-height: 1.4; }
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=search], input[type=url],
+input[type=date], input[type=time], input[type=datetime-local], input[type=tel], input:not([type]), select { height: 48px; }
+textarea { padding: 12px 14px; min-height: 96px; resize: vertical; }
 input[type=file] { color: var(--muted); }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 button, .btn { appearance: none; border: 0; border-radius: 999px; padding: 14px 22px; font-weight: 700; font-size: 15px;
