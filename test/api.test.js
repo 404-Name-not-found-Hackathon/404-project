@@ -249,3 +249,11 @@ test('old tests without an owner keep working as before', async () => {
   const s = await (await post(`/api/tests/${t.id}/start`, { fanId: 'old-fan-123' })).json();
   assert.strictEqual(s.listensLeft, null);
 });
+
+test('QR route returns an SVG made on our server', async () => {
+  const r = await fetch(`${BASE}/qr.svg?data=${encodeURIComponent(BASE + '/t/abc')}`);
+  assert.strictEqual(r.status, 200);
+  assert.match(r.headers.get('content-type'), /image\/svg\+xml/);
+  assert.match(await r.text(), /^<svg/);
+  assert.strictEqual((await fetch(`${BASE}/qr.svg`)).status, 400);
+});

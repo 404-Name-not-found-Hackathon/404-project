@@ -64,11 +64,14 @@ npm test             # unit tests (aggregation + AI notes)
 | `POST` | `/api/concerts/:id/reviews` | `{fanId, code, songs:{i:{score,tags}}, criteria, comment}`. `403` wrong code, `409` already reviewed |
 | `GET` | `/api/concerts/:id/results?key=` | setlist ranking, verdicts, show criteria, comments |
 | | `/api/auth/*`, `/api/me`, `/api/artists`, `/api/feed`, `/api/me/previews`, `PATCH /api/tests/:id`, `POST /api/tests/:id/start` | accounts, follows, feed and expiring previews: see [docs/accounts-spec.md](docs/accounts-spec.md). Demo accounts from the seed: `artist@demo.hm` / `fan@demo.hm`, password `demo1234` |
+| `GET` | `/qr.svg?data=` | QR code as SVG, generated on our server (`lib/qr.js`, no outside service) |
 | `GET` | `/api/health` | `{ok:true}` for the host's health check |
 
 Pages: `/` create · `/t/:id` fan link · `/d/:id?key=…` private dashboard · `/live` create a show · `/c/:id` fan review of a show · `/cd/:id?key=…` show dashboard.
 
 ## Deploy
+
+**Live:** https://404-project-production.up.railway.app (Railway, persistent volume at `/data`). Railway is not connected to the GitHub org, so a merge into `main` does not deploy by itself: in Railway → service → Settings → Source, click *Check for updates* → *Update*.
 
 The app is one Node process with no dependencies. It needs a **persistent disk** for `data/` (the JSON db and uploaded audio), otherwise every redeploy wipes the tests. Set `DATA_DIR` to the mounted folder. The `Dockerfile` already uses `/data`.
 

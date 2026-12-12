@@ -9,6 +9,7 @@ const { producerNotes } = require('./lib/ai');
 const { analyze, fanReveal, CRITERIA } = require('./lib/analysis');
 const { analyzeConcert, SHOW_CRITERIA, SONG_TAGS } = require('./lib/concert');
 const A = require('./lib/accounts');
+const { qrSvg } = require('./lib/qr');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -501,6 +502,16 @@ async function handle(req, res) {
     }
     const audio = t.versions.map(v => !v.file ? null : t.ownerId ? `/audio/${v.file}?t=${A.signAudio(AUDIO_SECRET, v.file, fanKey)}` : `/audio/${v.file}`);
     return send(res, 200, { listensLeft: t.maxListens == null ? null : Math.max(0, t.maxListens - listensOf(t)), audio });
+  }
+
+  // QR code generated on our own server (no outside service sees the links or show codes)
+  if (req.method === 'GET' && p === '/qr.svg') {
+    const data = String(url.searchParams.get('data') || '').slice(0, 300);
+    if (!data) return send(res, 400, { error: 'data is required' });
+    let svg;
+    try { svg = qrSvg(data); } catch (e) { return send(res, 400, { error: e.message }); }
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' });
+    return res.end(svg);
   }
 
   if (req.method === 'GET' && p === '/api/health') return send(res, 200, { ok: true, tests: Object.keys(db.tests).length });

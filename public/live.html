@@ -59,7 +59,7 @@ $('create').addEventListener('submit', async e => {
     $('dashLink').value = `${location.origin}/cd/${c.id}?key=${c.adminKey}`;
     $('openDash').href = $('dashLink').value;
     $('code').textContent = c.code;
-    $('qr').src = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&data=${encodeURIComponent(fan + '?code=' + c.code)}`;
+    $('qr').src = `/qr.svg?data=${encodeURIComponent(fan + '?code=' + c.code)}`;
     $('form').classList.add('hidden'); $('done').classList.remove('hidden');
   } catch (err) { $('msg').textContent = err.message || 'Something went wrong'; $('go').disabled = false; }
 });
