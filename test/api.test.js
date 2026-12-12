@@ -727,14 +727,10 @@ test('chat: falls back to a rules answer (and plan) when DeepSeek is down', asyn
   assert.ok(/Punctele/.test(b.text)); assert.strictEqual(b.plan, undefined);
 });
 
-test('chat: fans and guests get answers with their own context, never a plan', async () => {
-  const art = await signup('artist', 'Mira Test'), fan = await signup('listener', 'Fan Test');
-  await as(fan.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
-  mockChat = 'You have **0 points**.\n\n```plan\n{"actions":[{"type":"create_preview","title":"x","versions":2}]}\n```';
-  const f = await chat(fan.cookie, [{ role: 'user', content: 'how many points do I have?' }]);
-  assert.strictEqual(f.done.mode, 'fan'); assert.strictEqual(f.plan, undefined, 'fans never get plans');
-  assert.ok(mockLast.messages[0].content.includes('Fan: Fan Test. Points: 0'));
-  assert.ok(!mockLast.messages[0].content.includes('"type":"create_preview"'), 'no plan instructions for fans');
+test('chat: fans get no assistant; visitors get the guest mode', async () => {
+  const fan = await signup('listener', 'Fan Test');
+  assert.strictEqual((await as(fan.cookie, '/api/assistant/chat', 'POST', { messages: [{ role: 'user', content: 'hi' }] })).status, 403);
+  mockChat = 'HypeMap is **for artists**.';
   const g = await chat(null, [{ role: 'user', content: 'what is this?' }]);
   assert.strictEqual(g.done.mode, 'guest'); assert.ok(mockLast.messages[0].content.includes('Not logged in'));
 });

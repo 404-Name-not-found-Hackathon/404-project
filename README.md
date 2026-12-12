@@ -74,6 +74,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `public/index.html`, `login.html`, `feed.html`, `artist.html` (+ `nav.js`, `auth.js`, `feed.js`, `artist.js`, `account.css`, `landing.css`) | Landing, log in / sign up, listener feed, public artist profile with Follow, shared top nav. The server fills in link previews (`og:` tags) per track and artist |
 | `public/rewards-api.js`, `studio-rewards.js` | Tickets, artist side: ticket batches, guest lists and the Top fans list with "Give ticket" (spec: `docs/rewards-spec.md`) |
 | `public/nav.js`, `nav.css` | Top nav on the main pages: role-based links, fan points, profile menu |
+| `public/cosmos.js`, `cosmos.css` | The Hype Field: the animated WebGL backdrop (landing at full strength with the attention line, calmer on the other pages). Tap empty space for a 🔥 bloom. Low-res, ~40 fps cap, paused when hidden, still with reduced motion, CSS fallback without WebGL |
 | `scripts/seed-demo.js` | Synthetic tracks + simulated fans for development and demo backup |
 | `data/` | `db.json` + uploaded audio (git-ignored) |
 

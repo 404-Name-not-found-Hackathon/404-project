@@ -69,7 +69,7 @@
       <div class="hm-head">${avatar(me, 'big')}<div><b>${esc(me.name)}</b><span class="hm-role">${artist ? '🎤 Artist' : '🎧 Fan'}</span>${me.email ? `<small>${esc(me.email)}</small>` : ''}</div></div>
       ${prog}
       <div class="hm-items">${items.join('')}
-        ${window.HMChat || document.querySelector('script[src="/chat.js"]') ? `<button type="button" role="menuitem" class="hm-ai"><span aria-hidden="true">✨</span>Ask HypeMap AI <kbd>Ctrl K</kbd></button>` : ''}
+        ${artist && (window.HMChat || document.querySelector('script[src="/chat.js"]')) ? `<button type="button" role="menuitem" class="hm-ai"><span aria-hidden="true">✨</span>Ask HypeMap AI <kbd>Ctrl K</kbd></button>` : ''}
       </div>
       <button type="button" role="menuitem" class="hm-out"><span aria-hidden="true">↩</span>Log out</button>
     </div>`;
