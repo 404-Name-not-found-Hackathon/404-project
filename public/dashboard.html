@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HypeMap — dashboard</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/stats.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
 </head>
 <body>
@@ -39,11 +40,14 @@
 
   <div class="panel"><h2>What the data says</h2><ul class="insights" id="insights"><li class="muted">Waiting for the first fans…</li></ul></div>
 
+  <div id="statsPanel"></div>
+
   <div id="charts"></div>
   <p class="small muted">Click anywhere on a chart to play that version from that second.</p>
 </div>
 <div class="toast" id="toast"></div>
 <audio id="audio"></audio>
 <script src="/dashboard.js"></script>
+<script src="/stats.js"></script>
 </body>
 </html>

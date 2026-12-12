@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="description" content="Were you at the show? Rate the songs and tell the artist what hit.">
+<title>HypeMap Live — rate the show</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/fan.css">
+<link rel="stylesheet" href="/concert.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+</head>
+<body class="fan">
+
+<main class="screen" id="checkin">
+  <header class="brand"><span class="dot"></span>HYPEMAP <span class="pill">LIVE</span></header>
+  <div class="intro-body">
+    <p class="eyebrow" id="when">Live review</p>
+    <h1 id="title">Loading…</h1>
+    <p class="lead" id="sub"></p>
+    <div class="panel">
+      <label for="code" style="margin-top:0">Show code <span class="muted small">(on the screen at the venue)</span></label>
+      <input id="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" autocomplete="one-time-code">
+      <p class="small muted" style="margin:10px 0 0">Only fans who were there can review. Takes about a minute.</p>
+    </div>
+    <p class="social" id="social"></p>
+  </div>
+  <div class="dock"><button class="cta" id="start" disabled>Rate the songs</button></div>
+</main>
+
+<main class="screen hidden" id="songs">
+  <div class="sticky-head">
+    <p class="eyebrow">Step 1 of 2 · the songs</p>
+    <h1>How did each song hit live?</h1>
+    <p class="small muted">Skip the ones you don't remember. Tap a tag if something stood out.</p>
+  </div>
+  <div id="songList"></div>
+  <div class="dock"><button class="cta" id="toShow" disabled>Next: the show</button></div>
+</main>
+
+<main class="screen hidden" id="show">
+  <div class="rate-body">
+    <p class="eyebrow">Step 2 of 2 · the show</p>
+    <h1>And the night overall?</h1>
+    <div id="critRows"></div>
+    <label for="comment">Anything the artist should know? <span class="muted small">(optional)</span></label>
+    <textarea id="comment" rows="3" maxlength="280" placeholder="Best moment, what to change…"></textarea>
+  </div>
+  <div class="dock">
+    <p id="msg" class="small err"></p>
+    <button class="cta" id="send">Send my review</button>
+  </div>
+</main>
+
+<main class="screen hidden" id="thanks">
+  <div class="thanks-body">
+    <div class="big-emoji">🤘</div>
+    <h1 id="thanksTitle">Thanks for coming!</h1>
+    <p class="rank hidden" id="rank"></p>
+    <p class="lead" id="thanksText">Your review goes straight to the artist and helps shape the next setlist.</p>
+    <div class="panel badge-card hidden" id="topSong"></div>
+  </div>
+  <div class="dock"><button class="cta" id="share">Share with someone who was there</button></div>
+</main>
+
+<div id="fx" aria-hidden="true"></div>
+<script src="/concert.js"></script>
+</body>
+</html>

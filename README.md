@@ -11,6 +11,14 @@ Independent artists release music blind: no label data, no focus groups. HypeMap
 - the **best 15-second clip** for TikTok / Reels
 - **drop zones**: the parts to cut or rework
 
+## What's new: ratings, comments, statistics and live shows
+
+- **Rate on criteria**: after each version, fans rate Hook, Vocals, Production and Vibe from 1 to 5.
+- **Comment a second**: 💬 pins a tag ("🪝 Hook", "🐌 Too long"…) and/or a short comment to the exact second.
+- **Results for the fan**: after voting, fans see which version was which, how everyone voted and their listener type.
+- **Statistics for the artist** (`lib/stats.js`, `lib/analysis.js`): each fan's ratings are standardised (z-score per fan, so harsh and generous fans count equally), means with 95% t-intervals, Welch t-test between the best and runner-up version on every criterion, χ² test on the vote split, Wilson intervals for vote shares, Bayesian average for rankings, lexicon sentiment (EN + RO) on comments.
+- **HypeMap Live** (`/live`): an artist puts a QR code and a 4-digit show code on the screen at a gig. Only fans who were there can review. They rate each song (+ tags) and the night (sound, energy, setlist, crowd). The show dashboard ranks the setlist with confidence intervals and flags songs significantly above or below the rest of the set.
+
 ## Run it
 
 Node 18+, no dependencies to install.
@@ -48,9 +56,16 @@ npm test             # unit tests (aggregation + AI notes)
 | `GET` | `/api/tests/:id/ai?key=` | producer notes (Claude, cached until new fans; `&refresh=1` to force) |
 | `GET` | `/api/tests/:id/stream?key=` | Server-Sent Events: `update` whenever a fan submits |
 | `GET` | `/api/tests/:id/export.csv?key=` | every tap, how far each fan got (`reached`) and their vote (`favorite`), one row each |
+| `GET` | `/api/tests/:id/stats?key=` | ratings per criterion (rater-corrected, 95% CI), significance tests, vote shares, comments with sentiment |
+| `GET` | `/api/tests/:id/reveal?fan=` | after voting: version names, vote split, the fan's listener type |
+| `DELETE` | `/api/tests/:id?key=` | delete a test with its sessions and audio |
+| `POST` | `/api/concerts` | `{artist, venue, date?, setlist}` → `{id, adminKey, code}` |
+| `GET` | `/api/concerts/:id` | public show info (never the code) |
+| `POST` | `/api/concerts/:id/reviews` | `{fanId, code, songs:{i:{score,tags}}, criteria, comment}`. `403` wrong code, `409` already reviewed |
+| `GET` | `/api/concerts/:id/results?key=` | setlist ranking, verdicts, show criteria, comments |
 | `GET` | `/api/health` | `{ok:true}` for the host's health check |
 
-Pages: `/` create · `/t/:id` fan link · `/d/:id?key=…` private dashboard.
+Pages: `/` create · `/t/:id` fan link · `/d/:id?key=…` private dashboard · `/live` create a show · `/c/:id` fan review of a show · `/cd/:id?key=…` show dashboard.
 
 ## Deploy
 

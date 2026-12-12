@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<title>HypeMap Live — reviews from your concert</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/fan.css">
+<link rel="stylesheet" href="/concert.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+</head>
+<body class="fan">
+<main class="screen" id="form">
+  <header class="brand"><span class="dot"></span>HYPEMAP <span class="pill">LIVE</span></header>
+  <div class="intro-body">
+    <p class="eyebrow">For artists · after the show</p>
+    <h1>Find out which songs won the room.</h1>
+    <p class="lead">Put a QR code on the screen at your gig. Only fans who were there get the code. They rate every song and the show, you get a setlist ranking you can trust.</p>
+    <form id="create" class="panel">
+      <label for="artist">Artist</label><input id="artist" type="text" required maxlength="120">
+      <label for="venue">Venue</label><input id="venue" type="text" required maxlength="120" placeholder="Control Club, București">
+      <label for="date">Date</label><input id="date" type="text" maxlength="40" placeholder="Sat 12 Dec">
+      <label for="setlist">Setlist, one song per line</label>
+      <textarea id="setlist" rows="7" required placeholder="Opener&#10;The hit&#10;Acoustic one&#10;Encore"></textarea>
+      <p id="msg" class="small err"></p>
+    </form>
+  </div>
+  <div class="dock"><button class="cta" id="go" form="create" type="submit">Create the show</button></div>
+</main>
+
+<main class="screen hidden" id="done">
+  <header class="brand"><span class="dot"></span>HYPEMAP <span class="pill">LIVE</span></header>
+  <div class="intro-body">
+    <p class="eyebrow">Your show is ready 🎉</p>
+    <h1>Put this on the screen</h1>
+    <div class="qr-card">
+      <img id="qr" alt="QR code for fans">
+      <p class="code-label">Show code</p>
+      <p class="code" id="code">0000</p>
+    </div>
+    <label>Fan link</label>
+    <div class="copy"><input id="fanLink" type="text" readonly><button type="button" class="ghost" data-copy="fanLink">Copy</button></div>
+    <label>Your private dashboard (keep it to yourself)</label>
+    <div class="copy"><input id="dashLink" type="text" readonly><button type="button" class="ghost" data-copy="dashLink">Copy</button></div>
+  </div>
+  <div class="dock"><a class="btn cta" id="openDash" href="#">Open dashboard →</a></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+$('create').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('go').disabled = true; $('msg').textContent = '';
+  try {
+    const r = await fetch('/api/concerts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ artist: $('artist').value, venue: $('venue').value, date: $('date').value, setlist: $('setlist').value }) });
+    const c = await r.json(); if (!r.ok) throw new Error(c.error);
+    const fan = `${location.origin}/c/${c.id}`;
+    $('fanLink').value = fan;
+    $('dashLink').value = `${location.origin}/cd/${c.id}?key=${c.adminKey}`;
+    $('openDash').href = $('dashLink').value;
+    $('code').textContent = c.code;
+    $('qr').src = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&data=${encodeURIComponent(fan + '?code=' + c.code)}`;
+    $('form').classList.add('hidden'); $('done').classList.remove('hidden');
+  } catch (err) { $('msg').textContent = err.message || 'Something went wrong'; $('go').disabled = false; }
+});
+document.addEventListener('click', e => {
+  const id = e.target.dataset.copy; if (!id) return;
+  navigator.clipboard.writeText($(id).value); e.target.textContent = 'Copied';
+});
+</script>
+</body>
+</html>

@@ -22,8 +22,9 @@
     <p class="lead" id="hSub"></p>
     <ol class="steps">
       <li><span class="ic">🎧</span><div><b>Listen to <span id="nCount">2</span> versions</b><small>Random order, no names. Headphones help.</small></div></li>
-      <li><span class="ic">🔥</span><div><b>Tap when a moment hits</b><small>Tap 💤 <i>Losing me</i> when you'd skip.</small></div></li>
-      <li><span class="ic">🗳️</span><div><b>Pick your favourite</b><small>About 2 minutes. No sign-up.</small></div></li>
+      <li><span class="ic">🔥</span><div><b>Tap when a moment hits</b><small>Tap 💤 <i>Losing me</i> when you'd skip. 💬 pins a comment to that second.</small></div></li>
+      <li><span class="ic">⭐</span><div><b>Rate each version</b><small>Hook, vocals, production, vibe. 4 quick taps.</small></div></li>
+      <li><span class="ic">🏆</span><div><b>Vote, then see the results</b><small>Find out which version was which, how everyone voted, and your listener type.</small></div></li>
     </ol>
     <p class="social" id="social"></p>
   </div>
@@ -45,15 +46,41 @@
   </div>
   <div class="times">
     <span id="time">0:00</span>
-    <span class="counts"><span id="cLove">🔥 0</span><span id="cDrop">💤 0</span></span>
+    <span class="counts"><span id="cLove">🔥 0</span><span id="cDrop">💤 0</span><span id="cNote">💬 0</span></span>
     <span id="dur">–</span>
   </div>
   <div class="tapzone">
     <button class="tap drop" id="drop"><span class="emo">💤</span><span>Losing me</span></button>
     <button class="tap love" id="love"><span class="emo">🔥</span><span>Love this</span></button>
   </div>
-  <div class="dock"><button class="ghost wide" id="next">Next version ⏭</button></div>
+  <div class="dock row2">
+    <button class="ghost note-btn" id="noteBtn">💬 Comment this moment</button>
+    <button class="ghost" id="next">Rate it ⏭</button>
+  </div>
+  <div class="coach hidden" id="coach">Tap <b>🔥</b> the moment something hits you</div>
 </main>
+
+<main class="screen hidden" id="rate">
+  <div class="rate-body">
+    <p class="eyebrow" id="rateStep"></p>
+    <h1 id="rateTitle">Rate it</h1>
+    <p class="lead small-lead">1 = meh, 5 = 🔥. Be honest, it helps the artist.</p>
+    <div id="rateRows"></div>
+  </div>
+  <div class="dock">
+    <button id="rateNext" class="cta" disabled>Next version</button>
+    <button class="linkish" id="rateSkip">Skip rating</button>
+  </div>
+</main>
+
+<div class="sheet-bg hidden" id="sheetBg"></div>
+<div class="sheet hidden" id="sheet" role="dialog" aria-label="Comment this moment">
+  <div class="grab"></div>
+  <p class="eyebrow">Comment at <span id="noteAt">0:00</span></p>
+  <div class="chips" id="noteChips"></div>
+  <input id="noteText" type="text" maxlength="140" placeholder="Say it in your words (optional)" autocomplete="off" enterkeyhint="done">
+  <div class="row2"><button class="ghost" id="noteCancel">Cancel</button><button class="cta" id="noteSave" disabled>Pin it 📌</button></div>
+</div>
 
 <main class="screen hidden" id="vote">
   <div class="vote-body">
@@ -69,10 +96,16 @@
 
 <main class="screen hidden" id="thanks">
   <div class="thanks-body">
-    <div class="big-emoji">🙌</div>
+    <div class="big-emoji" id="thanksEmoji">🙌</div>
     <h1 id="thanksTitle">Thank you!</h1>
     <p class="rank hidden" id="rank"></p>
     <p class="lead" id="thanksText">Your taps go straight to the artist and help shape the final release.</p>
+    <div class="reveal hidden" id="reveal">
+      <div class="panel badge-card" id="badgeCard"></div>
+      <h2>How everyone voted</h2>
+      <div id="revealBars"></div>
+      <p class="small muted" id="revealNote"></p>
+    </div>
   </div>
   <div class="dock"><button id="share" class="cta">Share with a friend</button></div>
 </main>

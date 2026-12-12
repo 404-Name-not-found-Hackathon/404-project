@@ -6,6 +6,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { aggregate } = require('./lib/aggregate');
 const { producerNotes } = require('./lib/ai');
+const { analyze, fanReveal, CRITERIA } = require('./lib/analysis');
+const { analyzeConcert, SHOW_CRITERIA, SONG_TAGS } = require('./lib/concert');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -19,6 +21,7 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 // ---------- tiny JSON "database" ----------
 let db = { tests: {}, sessions: {} };
 if (fs.existsSync(DB_FILE)) db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+db.concerts = db.concerts || {}; db.concertReviews = db.concertReviews || {};
 function save() {
   const tmp = DB_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
@@ -29,7 +32,7 @@ const newId = (n = 6) => crypto.randomBytes(n).toString('base64url');
 // ---------- live updates (Server-Sent Events) for open dashboards ----------
 const streams = new Map(); // testId -> Set<res>
 function broadcast(testId) {
-  for (const res of streams.get(testId) || []) res.write(`event: update\ndata: ${db.sessions[testId].length}\n\n`);
+  for (const res of streams.get(testId) || []) res.write(`event: update\ndata: ${(db.sessions[testId] || []).length}\n\n`);
 }
 const aiCache = new Map(); // testId -> { sessions, result }
 
@@ -189,7 +192,21 @@ async function handle(req, res) {
     const reached = {};
     for (let i = 0; i < nv; i++) { const r = parseFloat((b.reached || {})[i]); if (isFinite(r) && r >= 0) reached[i] = r; }
     const favorite = Number.isInteger(b.favorite) && b.favorite >= 0 && b.favorite < nv ? b.favorite : null;
-    db.sessions[test.id].push({ id: newId(), at: Date.now(), fanId, events, reached, favorite,
+    // Ratings per criterion (1-5) for each version: { v: { hook, vocals, production, vibe } }
+    const ratings = {};
+    for (let i = 0; i < nv; i++) {
+      const r = (b.ratings || {})[i]; if (!r || typeof r !== 'object') continue;
+      const clean = {};
+      for (const c of CRITERIA) if (Number.isInteger(r[c.key]) && r[c.key] >= 1 && r[c.key] <= 5) clean[c.key] = r[c.key];
+      if (Object.keys(clean).length) ratings[i] = clean;
+    }
+    // Comments pinned to a second of a version: [{ v, t, text, tag }]
+    const notes = (Array.isArray(b.notes) ? b.notes : []).slice(0, 30)
+      .filter(n => n && Number.isInteger(n.v) && n.v >= 0 && n.v < nv && isFinite(n.t) && n.t >= 0)
+      .map(n => ({ v: n.v, t: Math.round(n.t * 10) / 10, text: String(n.text || '').trim().slice(0, 140),
+        tag: typeof n.tag === 'string' && /^[a-z-]{2,20}$/.test(n.tag) ? n.tag : null }))
+      .filter(n => n.text || n.tag);
+    db.sessions[test.id].push({ id: newId(), at: Date.now(), fanId, events, reached, favorite, ratings, notes,
       fan: String(b.fan || '').slice(0, 60) });
     save();
     broadcast(test.id);
@@ -213,6 +230,86 @@ async function handle(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="${name}"` });
     return res.end('﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n');
+  }
+
+  // What a fan sees after voting: real names of the versions, how everyone voted, their taste badge
+  if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/reveal$/.exec(p))) {
+    const test = db.tests[m[1]];
+    if (!test) return send(res, 404, { error: 'Test not found' });
+    const sessions = db.sessions[test.id] || [];
+    const fan = url.searchParams.get('fan'), cookieFan = parseCookies(req)[FAN_COOKIE];
+    const me = sessions.find(s => s.fanId && (s.fanId === fan || s.fanId === cookieFan));
+    if (!me) return send(res, 403, { error: 'Vote first to see the results' });
+    return send(res, 200, fanReveal(test, sessions, me));
+  }
+
+  // Statistics for the artist: rater-corrected ratings with CIs, significance tests, notes + sentiment
+  if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/stats$/.exec(p))) {
+    const test = db.tests[m[1]]; requireAdmin(test, url);
+    return send(res, 200, analyze(test, db.sessions[test.id] || []));
+  }
+
+  // Delete a test (artist only): removes its sessions and audio files
+  if (req.method === 'DELETE' && (m = /^\/api\/tests\/([\w-]+)$/.exec(p))) {
+    const test = db.tests[m[1]]; requireAdmin(test, url);
+    for (const v of test.versions) if (v.file) fs.rm(path.join(UPLOAD_DIR, v.file), () => {});
+    delete db.tests[test.id]; delete db.sessions[test.id]; save();
+    return send(res, 200, { ok: true });
+  }
+
+  // ---------- live shows (concert reviews) ----------
+  // Create: { artist, venue, date?, setlist: [titles] } -> { id, adminKey, code }
+  if (req.method === 'POST' && p === '/api/concerts') {
+    const b = await readJson(req);
+    const artist = String(b.artist || '').trim().slice(0, 120), venue = String(b.venue || '').trim().slice(0, 120);
+    const setlist = (Array.isArray(b.setlist) ? b.setlist : String(b.setlist || '').split('\n'))
+      .map(x => String(x).trim().slice(0, 100)).filter(Boolean).slice(0, 40);
+    if (!artist || !venue || setlist.length < 1) return send(res, 400, { error: 'artist, venue and at least one song are required' });
+    const c = { id: newId(), adminKey: newId(12), artist, venue, date: String(b.date || '').slice(0, 40),
+      code: String(1000 + crypto.randomInt(9000)), setlist, createdAt: Date.now() };
+    db.concerts[c.id] = c; db.concertReviews[c.id] = []; save();
+    return send(res, 201, { id: c.id, adminKey: c.adminKey, code: c.code });
+  }
+  if (req.method === 'GET' && (m = /^\/api\/concerts\/([\w-]+)$/.exec(p))) {
+    const c = db.concerts[m[1]];
+    if (!c) return send(res, 404, { error: 'Show not found' });
+    let fan = parseCookies(req)[FAN_COOKIE];
+    if (!validFanId(fan)) { fan = newId(12); res.setHeader('Set-Cookie', fanCookie(fan)); }
+    const reviews = db.concertReviews[c.id] || [];
+    return send(res, 200, { id: c.id, artist: c.artist, venue: c.venue, date: c.date, setlist: c.setlist,
+      reviews: reviews.length, alreadyReviewed: reviews.some(r => r.fanId === fan),
+      criteria: SHOW_CRITERIA, songTags: SONG_TAGS });
+  }
+  // Fan review: { fanId, code, songs: { i: { score, tags[] } }, criteria: {sound, energy, setlist, crowd}, comment }
+  if (req.method === 'POST' && (m = /^\/api\/concerts\/([\w-]+)\/reviews$/.exec(p))) {
+    const c = db.concerts[m[1]];
+    if (!c) return send(res, 404, { error: 'Show not found' });
+    const b = await readJson(req);
+    if (String(b.code || '').trim() !== c.code) return send(res, 403, { error: 'Wrong show code. It is on the screen at the venue.', badCode: true });
+    const cookieFan = parseCookies(req)[FAN_COOKIE];
+    const fanId = validFanId(b.fanId) ? b.fanId : validFanId(cookieFan) ? cookieFan : null;
+    if (!fanId) return send(res, 400, { error: 'Missing fan id. Reload the page and try again.' });
+    const ids = [fanId, cookieFan].filter(validFanId), list = db.concertReviews[c.id];
+    if (list.some(r => ids.includes(r.fanId))) return send(res, 409, { error: 'You already reviewed this show. Thank you!', duplicate: true });
+    const songs = {};
+    for (const [k, s] of Object.entries(b.songs || {})) {
+      const i = +k; if (!(Number.isInteger(i) && i >= 0 && i < c.setlist.length) || !s) continue;
+      if (!(Number.isInteger(s.score) && s.score >= 1 && s.score <= 5)) continue;
+      songs[i] = { score: s.score, tags: (Array.isArray(s.tags) ? s.tags : []).filter(t => SONG_TAGS[t]).slice(0, 4) };
+    }
+    const criteria = {};
+    for (const k of SHOW_CRITERIA) { const x = (b.criteria || {})[k.key]; if (Number.isInteger(x) && x >= 1 && x <= 5) criteria[k.key] = x; }
+    if (!Object.keys(songs).length && !Object.keys(criteria).length) return send(res, 400, { error: 'Rate at least one song or the show' });
+    list.push({ id: newId(), at: Date.now(), fanId, songs, criteria, comment: String(b.comment || '').trim().slice(0, 280) });
+    save(); broadcast('concert:' + c.id);
+    res.setHeader('Set-Cookie', fanCookie(fanId));
+    return send(res, 201, { ok: true, fanNumber: list.length });
+  }
+  if (req.method === 'GET' && (m = /^\/api\/concerts\/([\w-]+)\/results$/.exec(p))) {
+    const c = db.concerts[m[1]];
+    if (!c || url.searchParams.get('key') !== c.adminKey) return send(res, 404, { error: 'Not found or wrong key' });
+    return send(res, 200, { concert: { id: c.id, artist: c.artist, venue: c.venue, date: c.date, setlist: c.setlist, code: c.code },
+      ...analyzeConcert(c, db.concertReviews[c.id] || []) });
   }
 
   if (req.method === 'GET' && p === '/api/health') return send(res, 200, { ok: true, tests: Object.keys(db.tests).length });
@@ -254,6 +351,9 @@ async function handle(req, res) {
     let rel = p === '/' ? '/index.html' : p;
     if (/^\/t\/[\w-]+$/.test(p)) rel = '/listen.html';
     if (/^\/d\/[\w-]+$/.test(p)) rel = '/dashboard.html';
+    if (p === '/live') rel = '/live.html';
+    if (/^\/c\/[\w-]+$/.test(p)) rel = '/concert.html';
+    if (/^\/cd\/[\w-]+$/.test(p)) rel = '/concert-dashboard.html';
     const file = path.normalize(path.join(PUBLIC_DIR, rel));
     if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
     return serveFile(req, res, file);
