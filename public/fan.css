@@ -209,3 +209,28 @@ body.fan {
 }
 .orders > .ocol:first-of-type { grid-column: 1; }
 .orders > .ocol:last-of-type { grid-column: 3; }
+
+/* ranking (#22): cards with a big place number, arrows for thumbs, drag for mice */
+.rank-hint { color: var(--muted); font-size: 15px; margin: 6px 0 0; }
+.ranklist { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 10px; }
+.ritem { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 12px 12px 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; cursor: grab; touch-action: manipulation; }
+.ritem.top { border-color: var(--accent); background: rgba(255, 209, 102, .07); }
+.ritem.dragging { opacity: .5; }
+.ritem.moved .rplace { animation: placePop .35s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes placePop { from { transform: scale(.6); } }
+.rplace { font-size: 22px; font-weight: 900; color: var(--muted); text-align: center; }
+.ritem.top .rplace { color: var(--accent); }
+.rname b { display: block; font-size: 17px; }
+.rname .meta { color: var(--muted); font-size: 14px; font-weight: 600; }
+.rmove { display: flex; gap: 6px; }
+.rbtn { width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 15px; background: #0f0f14; color: var(--text); border: 1px solid var(--line); }
+.rbtn:disabled { opacity: .25; }
+@media (prefers-reduced-motion: reduce) { .ritem.moved .rplace { animation: none; } }
+
+/* clean states (#26): not found, expired, followers only, not ready, offline */
+body.state .steps, body.state #social { display: none; }
+body.state .intro-body { padding-top: 14vh; }
+
+/* sizes (#26): nothing under 13px */
+.eyebrow { font-size: 13px; }

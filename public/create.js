@@ -5,9 +5,9 @@ function renderVersionInputs() {
   const old = [...document.querySelectorAll('[data-label]')].map(i => i.value);
   $('versions').innerHTML = Array.from({ length: n }, (_, i) => `
     <div class="row">
-      <div><label>Version ${'ABC'[i]} label (only you see it)</label>
-        <input type="text" data-label value="${old[i] || ['Original mix', 'Shorter intro', 'Alt chorus'][i]}" maxlength="60"></div>
-      <div><label>Audio file</label><input type="file" accept="audio/*" data-file required></div>
+      <div><label for="vl${i}">Version ${'ABC'[i]} label (only you see it)</label>
+        <input id="vl${i}" type="text" data-label value="${old[i] || ['Original mix', 'Shorter intro', 'Alt chorus'][i]}" maxlength="60"></div>
+      <div><label for="vf${i}">Audio file</label><input id="vf${i}" type="file" accept="audio/*" data-file required></div>
     </div>`).join('');
 }
 $('count').addEventListener('change', renderVersionInputs);

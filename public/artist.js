@@ -1,0 +1,59 @@
+// Public artist profile /a/:id with a Follow button and their previews. API: docs/accounts-spec.md
+(() => {
+  const $ = id => document.getElementById(id);
+  const { esc, api, toast } = HM;
+  const artistId = decodeURIComponent(location.pathname.split('/').pop());
+  let me = null, data = null;
+
+  HM.ready.then(async u => { me = u; await load(); });
+
+  async function load() {
+    const r = await api(`/api/artists/${encodeURIComponent(artistId)}`);
+    if (!r.ok) {
+      $('profile').innerHTML = `<p class="eyebrow">Artist</p><h1>Artist not found</h1><p class="lead">The link may be wrong. <a href="/feed">Find artists</a></p>`;
+      return;
+    }
+    data = r.data; const a = data.artist, own = me && me.id === a.id;
+    document.title = `${a.name} · HypeMap`;
+    const btn = own ? `<a class="btn ghost" href="/studio">Edit in Studio</a>`
+      : !me ? `<a class="btn follow" href="/login?next=${encodeURIComponent(location.pathname)}">Log in to follow</a>`
+      : me.role === 'listener' ? `<button type="button" class="follow${data.following ? ' on' : ''}" id="followBtn" aria-pressed="${data.following}">${data.following ? 'Following' : 'Follow'}</button>` : '';
+    $('profile').innerHTML = `
+      <p class="eyebrow">Artist</p>
+      <div class="phead"><span class="avatar big" aria-hidden="true">${esc(a.name.trim().charAt(0).toUpperCase())}</span>
+        <div><h1>${esc(a.name)}</h1><span class="pstats" id="fcount">${count(data.followers)}</span></div></div>
+      ${a.bio ? `<p class="pbio">${esc(a.bio)}</p>` : ''}
+      <div class="pactions">${btn}<button type="button" class="ghost" id="shareBtn">Share</button></div>`;
+    $('shareBtn').onclick = share;
+    if ($('followBtn')) $('followBtn').onclick = follow;
+    renderPreviews();
+  }
+  const count = n => `${n} follower${n === 1 ? '' : 's'} · ${data.previews.length} preview${data.previews.length === 1 ? '' : 's'}`;
+
+  function renderPreviews() {
+    $('pvTitle').classList.remove('hidden');
+    $('previews').innerHTML = data.previews.length ? data.previews.map(p => `
+      <a class="pcard${p.expired ? ' expired' : ''}" href="/t/${esc(p.id)}">
+        <div><h3>“${esc(p.title)}”</h3><span class="by">${p.versions} versions${p.visibility === 'followers' ? ' · followers only' : ''}</span></div>
+        <span class="go">${p.expired ? 'Locked' : 'Listen →'}</span>
+        <div class="badges">${p.expired ? '<span class="chip">Expired</span>' : p.listensLeft != null ? `<span class="chip hot">⏳ ${p.listensLeft} left</span>` : '<span class="chip">Open</span>'}</div></a>`).join('')
+      : `<div class="panel empty"><p class="muted">No previews yet. Follow to hear the next one first.</p></div>`;
+  }
+
+  async function follow() {
+    const b = $('followBtn'), on = b.classList.contains('on');
+    b.disabled = true;
+    const r = await api(`/api/artists/${encodeURIComponent(artistId)}/follow`, { method: on ? 'DELETE' : 'POST' });
+    b.disabled = false;
+    if (!r.ok) return toast(r.data.error || 'Could not follow');
+    b.classList.toggle('on', r.data.following); b.textContent = r.data.following ? 'Following' : 'Follow'; b.setAttribute('aria-pressed', String(r.data.following));
+    $('fcount').textContent = count(r.data.followers);
+    toast(r.data.following ? `You follow ${data.artist.name} 🎉 New previews will show up in your feed.` : 'Unfollowed');
+    if (r.data.following) { const ret = new URLSearchParams(location.search).get('back'); if (ret && /^\/t\/[\w-]+$/.test(ret)) setTimeout(() => (location.href = ret), 900); }
+  }
+  async function share() {
+    const url = location.origin + location.pathname;
+    if (navigator.share) { try { await navigator.share({ title: `${data.artist.name} on HypeMap`, url }); return; } catch {} }
+    try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { prompt('Link', url); }
+  }
+})();

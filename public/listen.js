@@ -5,7 +5,7 @@ const testId = location.pathname.split('/').pop();
 const audio = $('audio');
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-let test, order = [], step = 0, favorite = null;
+let test, order = [], step = 0;
 const events = [], reached = {}, ratings = {}, notes = [];
 const CRITERIA = [
   { key: 'hook', label: 'Hook', emoji: '🪝', hint: 'Does it stick in your head?' },
@@ -49,7 +49,7 @@ function showAlreadyDone() {
 
 // ---------- load test ----------
 fetch(`/api/tests/${testId}${fanId ? `?fan=${encodeURIComponent(fanId)}` : ""}`).then(r => r.json()).then(t => {
-  if (t.error) { $('hTitle').textContent = 'This test does not exist.'; $('hSub').textContent = 'Check the link you got from the artist.'; return; }
+  if (t.error) return showState('missing');
   test = t;
   let done = t.alreadyVoted;
   try { done = done || localStorage.getItem(doneKey) === '1'; } catch {}
@@ -62,19 +62,42 @@ fetch(`/api/tests/${testId}${fanId ? `?fan=${encodeURIComponent(fanId)}` : ""}`)
   // blind + random order so position doesn't bias results
   order = t.versions.map(v => v.idx).sort(() => Math.random() - 0.5);
   $('dots').innerHTML = order.map(() => '<i></i>').join('');
-  if (t.owned && t.listensLeft != null) $('social').textContent = t.expired ? '⏳ This preview has expired' : `⏳ Only ${t.listensLeft} ${t.listensLeft === 1 ? 'listen' : 'listens'} left before it locks`;
-  if (t.owned && t.expired) { return showLocked('This preview has expired', 'The artist only let the first fans hear it. Follow them on HypeMap so you are early next time.'); }
+  if (t.owned && t.listensLeft != null && !t.expired) $('social').textContent = `⏳ Only ${t.listensLeft} ${t.listensLeft === 1 ? 'listen' : 'listens'} left before it locks`;
+  if (t.canListen === false) return showState(t.reason);
   $('start').disabled = false;
-}).catch(() => { $('hTitle').textContent = 'No connection'; $('hSub').textContent = 'Check your internet and reload the page.'; });
+}).catch(() => showState('offline'));
+
+// One clear screen per situation: a title, one sentence, one action. The "how it works" cards are hidden.
+function showState(reason, msg) {
+  const artist = test ? test.artist : 'The artist';
+  const next = encodeURIComponent(location.pathname);
+  const S = {
+    missing: ['This link doesn’t work', 'Check the link you got from the artist. It may be missing a few characters.', 'Go to HypeMap', () => (location.href = '/')],
+    offline: ['No connection', 'Check your internet, then try again.', 'Try again', () => location.reload()],
+    'not-ready': ['Almost ready', `${artist} is still uploading this preview. Try again in a few minutes.`, 'Try again', () => location.reload()],
+    login: ['Followers only', `${artist} shares this preview with followers. Log in and follow to listen.`, 'Log in to listen', () => (location.href = `/login?next=${next}`)],
+    'not-following': ['Followers only', `Follow ${artist} to listen. It takes one tap.`, `Follow ${artist} and listen`, followAndListen],
+    expired: ['This preview has expired', `${artist} only let the first fans hear it. Follow them so you’re early next time.`,
+      test && test.artistId ? `Follow ${artist}` : 'Go to HypeMap', () => (location.href = test && test.artistId ? `/a/${test.artistId}` : '/')],
+  };
+  const [title, text, label, action] = S[reason] || S.missing;
+  document.body.classList.add('state');
+  $('hTitle').textContent = title; $('hSub').textContent = msg || text;
+  $('start').textContent = label; $('start').disabled = false; $('start').onclick = action;
+}
+async function followAndListen() {
+  $('start').disabled = true;
+  try {
+    const r = await fetch(`/api/artists/${encodeURIComponent(test.artistId)}/follow`, { method: 'POST', credentials: 'same-origin' });
+    if (r.ok) return location.reload();
+    const e = await r.json().catch(() => ({}));
+    $('hSub').textContent = e.error || 'Could not follow. Try again.';
+  } catch { $('hSub').textContent = 'No connection. Try again.'; }
+  $('start').disabled = false;
+}
 
 // Previews with an owner (docs/accounts-spec.md): ask the server first. It counts the listen and hands out
 // signed audio urls, or says the preview expired (410) / is for followers only (403).
-function showLocked(title, text, login) {
-  $('hTitle').textContent = title; $('hSub').textContent = text;
-  $('start').textContent = login ? 'Log in' : 'Locked';
-  $('start').disabled = !login;
-  $('start').onclick = login ? () => { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; } : null;
-}
 $('start').onclick = async () => {
   if (test.owned) {
     $('start').disabled = true;
@@ -82,8 +105,9 @@ $('start').onclick = async () => {
     try { r = await fetch(`/api/tests/${testId}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fanId }) }); } catch { r = null; }
     const res = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok) {
-      if (r && r.status === 410) return showLocked('This preview has expired', res.error || '');
-      if (r && r.status === 403) return showLocked('Followers only', res.error || '', res.reason === 'login');
+      if (r && r.status === 410) return showState('expired');
+      if (r && r.status === 403) return showState(res.reason === 'login' ? 'login' : 'not-following');
+      if (r && r.status === 409 && res.notReady) return showState('not-ready');
       $('hSub').textContent = 'No connection. Check your internet and try again.'; $('start').disabled = false; return;
     }
     res.audio.forEach((u, i) => { if (test.versions[i]) test.versions[i].audioUrl = u; });
@@ -164,6 +188,11 @@ function roundRect(g, x, y, w, h, r) {
 function load(i) {
   step = i;
   const v = test.versions[order[i]];
+  if (!v.audioUrl) {                       // a version with no audio can't be heard: skip it, never set src = null
+    reached[order[i]] = 0;
+    if (i < order.length - 1) return load(i + 1);
+    return showVote();
+  }
   $('step').textContent = `Blind test · ${i + 1} of ${order.length}`;
   $('trackName').textContent = `Version ${i + 1}`;
   [...$('dots').children].forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'on' : ''; });
@@ -340,32 +369,76 @@ $('noteSave').onclick = () => {
   burst(r.left + r.width / 2, r.top, ['📌', '💬'], 4);
 };
 
+// ---------- ranking (#22): every version in order, best first ----------
+// Starts from the fan's own signals (their ratings, then love minus drop taps), so often they just confirm.
+let ranking = [];
+function score(v) {
+  const r = ratings[v], avg = r ? Object.values(r).reduce((a, b) => a + b, 0) / Object.values(r).length : 0;
+  const taps = events.filter(e => e.v === v && e.type === 'love').length - events.filter(e => e.v === v && e.type === 'drop').length;
+  return avg * 10 + taps + (reached[v] || 0) / 1000;
+}
 function showVote() {
   show('vote');
-  $('question').textContent = test.question;
-  $('choices').innerHTML = order.map((v, i) => {
-    const love = events.filter(e => e.v === v && e.type === 'love').length, drop = events.filter(e => e.v === v && e.type === 'drop').length;
-    const heard = reached[v] ? fmt(reached[v]) : '0:00';
-    const r = ratings[v], avg = r ? (Object.values(r).reduce((a, b) => a + b, 0) / Object.values(r).length).toFixed(1) : null;
-    return `<button data-v="${v}"><span><b>Version ${i + 1}</b><span class="meta">${avg ? `⭐ ${avg} · ` : ''}🔥 ${love} · 💤 ${drop} · heard ${heard}</span></span><span class="check"></span></button>`;
-  }).join('');
+  const two = order.length === 2;
+  $('question').textContent = two ? 'Which one should come out?' : test.question || 'Which version should come out?';
+  $('rankHint').textContent = two ? 'Your favourite on top. Tap ▲ ▼ to swap.' : 'Put them in order: your favourite on top. Use ▲ ▼ or drag.';
+  ranking = [...order].sort((a, b) => score(b) - score(a));
+  renderRanking();
 }
-$('next').onclick = next;
-
+const PLACES = ['1st', '2nd', '3rd'];
+function renderRanking(moved) {
+  const list = $('choices');
+  const before = new Map([...list.children].map(li => [li.dataset.v, li.getBoundingClientRect().top]));   // FLIP: First
+  list.innerHTML = ranking.map((v, pos) => {
+    const heardAs = `Version ${order.indexOf(v) + 1}`;
+    const love = events.filter(e => e.v === v && e.type === 'love').length, drop = events.filter(e => e.v === v && e.type === 'drop').length;
+    const r = ratings[v], avg = r ? (Object.values(r).reduce((a, b) => a + b, 0) / Object.values(r).length).toFixed(1) : null;
+    return `<li class="ritem${pos === 0 ? ' top' : ''}${String(v) === String(moved) ? ' moved' : ''}" data-v="${v}" draggable="true">
+      <span class="rplace" aria-hidden="true">${PLACES[pos]}</span>
+      <span class="rname"><b>${heardAs}</b><span class="meta">${avg ? `⭐ ${avg} · ` : ''}🔥 ${love} · 💤 ${drop}</span></span>
+      <span class="rmove">
+        <button type="button" class="rbtn" data-dir="-1" ${pos === 0 ? 'disabled' : ''} aria-label="Move ${heardAs} up">▲</button>
+        <button type="button" class="rbtn" data-dir="1" ${pos === ranking.length - 1 ? 'disabled' : ''} aria-label="Move ${heardAs} down">▼</button>
+      </span></li>`;
+  }).join('');
+  if (!reduced()) for (const li of list.children) {                                                      // FLIP: Last, Invert, Play
+    const old = before.get(li.dataset.v); if (old == null) continue;
+    const dy = old - li.getBoundingClientRect().top; if (!dy) continue;
+    li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  $('submit').textContent = `Send my ranking`;
+}
+function move(v, dir) {
+  const i = ranking.indexOf(v), j = i + dir;
+  if (j < 0 || j >= ranking.length) return;
+  [ranking[i], ranking[j]] = [ranking[j], ranking[i]];
+  renderRanking(v);
+  const btn = $('choices').querySelector(`[data-v="${v}"] [data-dir="${dir}"]`) || $('choices').querySelector(`[data-v="${v}"] .rbtn:not([disabled])`);
+  if (btn) btn.focus();
+  if (navigator.vibrate) navigator.vibrate(8);
+}
 $('choices').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  favorite = +b.dataset.v;
-  [...$('choices').children].forEach(c => { c.classList.toggle('sel', c === b); c.querySelector('.check').textContent = c === b ? '✓' : ''; });
-  $('submit').disabled = false; $('submit').textContent = 'Send my feedback';
-  if (navigator.vibrate) navigator.vibrate(10);
+  const b = e.target.closest('.rbtn'); if (!b || b.disabled) return;
+  move(+b.closest('.ritem').dataset.v, +b.dataset.dir);
 };
+// drag to reorder (mouse / desktop); phones use the arrows, which are easier with a thumb
+let dragV = null;
+$('choices').addEventListener('dragstart', e => { const li = e.target.closest('.ritem'); if (!li) return; dragV = +li.dataset.v; li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+$('choices').addEventListener('dragend', () => { dragV = null; $('choices').querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); });
+$('choices').addEventListener('dragover', e => {
+  if (dragV == null) return; e.preventDefault();
+  const li = e.target.closest('.ritem'); if (!li || +li.dataset.v === dragV) return;
+  const to = ranking.indexOf(+li.dataset.v), from = ranking.indexOf(dragV);
+  ranking.splice(from, 1); ranking.splice(to, 0, dragV); renderRanking(dragV);
+});
+$('next').onclick = next;
 
 $('submit').onclick = async () => {
   $('submit').disabled = true; $('submit').textContent = 'Sending…'; $('msg').textContent = '';
   let r;
   try {
     r = await fetch(`/api/tests/${testId}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ events, reached, favorite, fanId, ratings, notes }) });
+      body: JSON.stringify({ events, reached, ranking, favorite: ranking[0], fanId, ratings, notes }) });
   } catch { r = null; }
   if (r && r.status === 409) { try { localStorage.setItem(doneKey, '1'); } catch {} return showAlreadyDone(); }
   if (!r || !r.ok) { $('msg').textContent = 'Could not send. Check your connection and try again.'; $('submit').disabled = false; $('submit').textContent = 'Try again'; return; }
