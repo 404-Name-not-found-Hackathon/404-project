@@ -70,3 +70,11 @@ Today `/audio/<file>` is public forever. For previews with an owner:
 
 ## Seed (`npm run seed`)
 Adds demo accounts, all with password `demo1234`: `artist@demo.hm` (owns the demo previews, one with `maxListens: 50`, one already expired), `fan@demo.hm` (follows the artist). Prints them.
+
+## Voting: ranking and one vote per account (#21, #22)
+- `POST /api/tests/:id/sessions` accepts `ranking: [v, ...]`: every version index exactly once, best first (`400` otherwise). The server sets `favorite = ranking[0]`; old clients that send only `favorite` still work.
+- Logged in: the session stores `userId`, and a second session from the same account gets `409 {duplicate: true}` from any device or `fanId`. `GET /api/tests/:id` returns `alreadyVoted: true` for that account everywhere. Anonymous fans: one per `fanId` / `hm_fan` cookie, as before.
+- `/results` and `/stats`, per version: `avgRank` (1 = best, from full rankings), `firsts` (times ranked 1st, = votes), `rankDist` (count at each place), `borda` (n−1 points for 1st … 0 for last). `/stats.ranking.friedman` tests whether the order could be chance.
+- Winner: most 1st places; ties broken by the better average rank, then by completion.
+- `/reveal` adds `myRanking` (the fan's order; `[favorite]` for old sessions) and `crowdRanking` (version indexes by average place), and `avgRank` / `firsts` on each version.
+

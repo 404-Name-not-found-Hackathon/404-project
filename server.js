@@ -236,12 +236,13 @@ async function handle(req, res) {
     if (!test) return send(res, 404, { error: 'Test not found' });
     let fan = parseCookies(req)[FAN_COOKIE];
     if (!validFanId(fan)) { fan = newId(12); res.setHeader('Set-Cookie', fanCookie(fan)); }
-    const alreadyVoted = (db.sessions[test.id] || []).some(s => s.fanId === fan);
+    // also true when this account already voted from another device
+    const alreadyVoted = (db.sessions[test.id] || []).some(s => s.fanId === fan || (me && s.userId === me.id));
     return send(res, 200, { ...publicTest(test), alreadyVoted, fans: (db.sessions[test.id] || []).length });
   }
 
   // Fan submits a listening session
-  // { events: [{v, t, type: 'love'|'drop'}], reached: {v: seconds}, favorite: v }
+  // { events: [{v, t, type: 'love'|'drop'}], reached: {v: seconds}, ranking: [v, ...] (best first) | favorite: v }
   if (req.method === 'POST' && (m = /^\/api\/tests\/([\w-]+)\/sessions$/.exec(p))) {
     const test = db.tests[m[1]];
     if (!test) return send(res, 404, { error: 'Test not found' });
@@ -252,15 +253,24 @@ async function handle(req, res) {
     const fanId = validFanId(b.fanId) ? b.fanId : validFanId(cookieFan) ? cookieFan : null;
     if (!fanId) return send(res, 400, { error: 'Missing fan id. Reload the page and try again.' });
     const ids = [fanId, cookieFan].filter(validFanId);
-    if ((db.sessions[test.id] || []).some(s => ids.includes(s.fanId)))
+    // One vote per account too: a logged-in fan can't vote again from another phone or browser
+    if ((db.sessions[test.id] || []).some(s => ids.includes(s.fanId) || (me && s.userId === me.id)))
       return send(res, 409, { error: 'You already sent feedback for this track. Thank you!', duplicate: true });
     const nv = test.versions.length;
+    // ranking: every version index exactly once, best first. favorite = ranking[0] (old clients send only favorite)
+    let ranking = null;
+    if (b.ranking != null) {
+      const r = b.ranking;
+      const ok = Array.isArray(r) && r.length === nv && r.every(x => Number.isInteger(x) && x >= 0 && x < nv) && new Set(r).size === nv;
+      if (!ok) return send(res, 400, { error: `ranking must list every version (0 to ${nv - 1}) exactly once, best first` });
+      ranking = r.slice();
+    }
     const events = (Array.isArray(b.events) ? b.events : []).slice(0, 2000)
       .filter(e => Number.isInteger(e.v) && e.v >= 0 && e.v < nv && isFinite(e.t) && e.t >= 0 && ['love', 'drop'].includes(e.type))
       .map(e => ({ v: e.v, t: Math.round(e.t * 10) / 10, type: e.type }));
     const reached = {};
     for (let i = 0; i < nv; i++) { const r = parseFloat((b.reached || {})[i]); if (isFinite(r) && r >= 0) reached[i] = r; }
-    const favorite = Number.isInteger(b.favorite) && b.favorite >= 0 && b.favorite < nv ? b.favorite : null;
+    const favorite = ranking ? ranking[0] : Number.isInteger(b.favorite) && b.favorite >= 0 && b.favorite < nv ? b.favorite : null;
     // Ratings per criterion (1-5) for each version: { v: { hook, vocals, production, vibe } }
     const ratings = {};
     for (let i = 0; i < nv; i++) {
@@ -275,7 +285,7 @@ async function handle(req, res) {
       .map(n => ({ v: n.v, t: Math.round(n.t * 10) / 10, text: String(n.text || '').trim().slice(0, 140),
         tag: typeof n.tag === 'string' && /^[a-z-]{2,20}$/.test(n.tag) ? n.tag : null }))
       .filter(n => n.text || n.tag);
-    db.sessions[test.id].push({ id: newId(), at: Date.now(), fanId, events, reached, favorite, ratings, notes,
+    db.sessions[test.id].push({ id: newId(), at: Date.now(), fanId, userId: me ? me.id : null, events, reached, favorite, ranking, ratings, notes,
       fan: String(b.fan || '').slice(0, 60) });
     save();
     broadcast(test.id);
@@ -307,9 +317,9 @@ async function handle(req, res) {
     if (!test) return send(res, 404, { error: 'Test not found' });
     const sessions = db.sessions[test.id] || [];
     const fan = url.searchParams.get('fan'), cookieFan = parseCookies(req)[FAN_COOKIE];
-    const me = sessions.find(s => s.fanId && (s.fanId === fan || s.fanId === cookieFan));
-    if (!me) return send(res, 403, { error: 'Vote first to see the results' });
-    return send(res, 200, fanReveal(test, sessions, me));
+    const mine = sessions.find(s => (s.fanId && (s.fanId === fan || s.fanId === cookieFan)) || (me && s.userId === me.id));
+    if (!mine) return send(res, 403, { error: 'Vote first to see the results' });
+    return send(res, 200, fanReveal(test, sessions, mine));
   }
 
   // Statistics for the artist: rater-corrected ratings with CIs, significance tests, notes + sentiment

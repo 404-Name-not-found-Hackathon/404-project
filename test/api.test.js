@@ -274,3 +274,48 @@ test('QR route returns an SVG made on our server', async () => {
   assert.match(await r.text(), /^<svg/);
   assert.strictEqual((await fetch(`${BASE}/qr.svg`)).status, 400);
 });
+
+// ---------- #21 ranking + one vote per account ----------
+async function threeVersionTest() {
+  const r = await post('/api/tests', { artist: 'R', title: 'Rank me', versionCount: 3 });
+  return r.json();
+}
+test('ranking: valid, invalid, old client with favorite only', async () => {
+  const t = await threeVersionTest();
+  const send = (fanId, body) => post(`/api/tests/${t.id}/sessions`, { fanId, events: [], reached: {}, ...body });
+  for (const bad of [[0, 0, 1], [0, 1], [0, 1, 3], [0, 1, 2, 2], ['0', 1, 2], 'nope', [0, 1, -1]])
+    assert.strictEqual((await send('rank-bad-fan', { ranking: bad })).status, 400, JSON.stringify(bad));
+  assert.strictEqual((await send('rank-fan-001', { ranking: [2, 0, 1], favorite: 0 })).status, 201);
+  assert.strictEqual((await send('rank-fan-002', { favorite: 1 })).status, 201);
+  const res = await (await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}`)).json();
+  assert.strictEqual(res.versions[2].votes, 1, 'favorite = ranking[0], not the favorite field');
+  assert.strictEqual(res.versions[1].votes, 1);
+  assert.deepStrictEqual(res.versions[2].rankDist, [1, 0, 0]);
+  assert.strictEqual(res.versions[0].avgRank, 2);
+  const st = await (await fetch(`${BASE}/api/tests/${t.id}/stats?key=${t.adminKey}`)).json();
+  assert.strictEqual(st.ranking.count, 1);
+  const csv = await (await fetch(`${BASE}/api/tests/${t.id}/export.csv?key=${t.adminKey}`)).text();
+  assert.ok(csv.includes(',2,Version C,favorite,'));
+});
+
+test('one vote per account across devices; anonymous unchanged', async () => {
+  const t = await threeVersionTest();
+  const fan = await signup('listener');
+  // "phone": logged in, its own fanId
+  const a = await as(fan.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'phone-fan-0001', ranking: [0, 1, 2] });
+  assert.strictEqual(a.status, 201);
+  // "laptop": same account logs in again (new session cookie, new fanId, no hm_fan cookie)
+  const login = await post('/api/auth/login', { email: fan.email, password: 'demo1234' });
+  const laptop = cookieOf(login);
+  const info = await (await as(laptop, `/api/tests/${t.id}`)).json();
+  assert.strictEqual(info.alreadyVoted, true);
+  const b = await as(laptop, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'laptop-fan-0002', ranking: [2, 1, 0] });
+  assert.strictEqual(b.status, 409); assert.strictEqual((await b.json()).duplicate, true);
+  const rv = await (await as(laptop, `/api/tests/${t.id}/reveal`)).json();
+  assert.deepStrictEqual(rv.myRanking, [0, 1, 2]);
+  assert.ok(Array.isArray(rv.crowdRanking));
+  // anonymous fans: still one per fanId, a different fanId may vote
+  assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0003', ranking: [1, 0, 2] })).status, 201);
+  assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0003', ranking: [1, 0, 2] })).status, 409);
+  assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0004', favorite: 2 })).status, 201);
+});

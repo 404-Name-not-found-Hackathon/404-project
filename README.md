@@ -51,7 +51,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `POST` | `/api/tests` | `{artist, title, question?, versionCount, labels[]}` → `{id, adminKey}` |
 | `PUT` | `/api/tests/:id/versions/:i/audio?key=&duration=` | raw audio body |
 | `GET` | `/api/tests/:id` | public, blind test info for fans |
-| `POST` | `/api/tests/:id/sessions` | `{fanId, events:[{v,t,type}], reached:{v:sec}, favorite}`. One session per fan per test: `409` if this fan (id or `hm_fan` cookie) already sent one |
+| `POST` | `/api/tests/:id/sessions` | `{fanId, events:[{v,t,type}], reached:{v:sec}, ranking:[v,…]}` (every version once, best first; `favorite` = `ranking[0]`, old clients may send only `favorite`; `400` if not a permutation). One session per fan per test: `409` if this fan (id, `hm_fan` cookie or logged-in account, on any device) already sent one. `/results` and `/stats` add per version `avgRank`, `firsts`, `rankDist`, `borda`; `/stats` adds a Friedman test. Winner: most 1st places, ties by average rank, then completion |
 | `GET` | `/api/tests/:id/results?key=` | aggregated dashboard data |
 | `GET` | `/api/tests/:id/ai?key=` | producer notes (Claude, cached until new fans; `&refresh=1` to force) |
 | `GET` | `/api/tests/:id/stream?key=` | Server-Sent Events: `update` whenever a fan submits |

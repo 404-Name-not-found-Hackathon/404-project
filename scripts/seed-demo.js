@@ -47,9 +47,11 @@ async function seedTest(artistCookie) {
     });
     const x = Math.random();
     const favorite = x < profile[0].vote ? 0 : x < profile[0].vote + profile[1].vote ? 1 : 2;
+    // full order (best first): the favourite, then the rest by how much fans like them, with some noise
+    const ranking = [favorite, ...[0, 1, 2].filter(v => v !== favorite).sort((a, b) => (profile[b].vote + rnd(-0.3, 0.3)) - (profile[a].vote + rnd(-0.3, 0.3)))];
     const fanId = `seed-fan-${t.id}-${f}`;
     await json(`/api/tests/${t.id}/start`, 'POST', { fanId }); // counts the listen (40 of 50)
-    await json(`/api/tests/${t.id}/sessions`, 'POST', { events, reached, favorite, ratings, notes, fanId });
+    await json(`/api/tests/${t.id}/sessions`, 'POST', { events, reached, ranking, ratings, notes, fanId });
   }
   console.log(`Fan link:          ${BASE}/t/${t.id}`);
   console.log(`Dashboard link:    ${BASE}/d/${t.id}?key=${t.adminKey}`);

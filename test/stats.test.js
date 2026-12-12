@@ -92,3 +92,46 @@ test('concert analysis ranks songs and flags the weak one', () => {
   assert.ok(r.findings.some(f => f.includes('Sound')));
   assert.strictEqual(r.comments[0].sentiment, 'positive');
 });
+
+test('Friedman test on rankings', () => {
+  // everyone agrees: 0 > 1 > 2
+  const same = Array.from({ length: 10 }, () => [0, 1, 2]);
+  const f = S.friedman(same, 3);
+  near(f.x2, 20); assert.ok(f.p < 0.001); assert.deepStrictEqual(f.rankSums, [10, 20, 30]);
+  // perfectly balanced: no preference
+  const bal = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [0, 2, 1], [1, 0, 2], [2, 1, 0]];
+  const g = S.friedman(bal, 3);
+  near(g.x2, 0); near(g.p, 1);
+  assert.strictEqual(S.friedman([[0, 1]], 2), null);
+});
+
+test('rank stats, winner rule and reveal with rankings', () => {
+  const { aggregate, rankStats } = require('../lib/aggregate');
+  const T3 = { versions: [{ label: 'A', duration: 10 }, { label: 'B', duration: 10 }, { label: 'C', duration: 10 }] };
+  const sessions = [
+    { fanId: 'a', ranking: [1, 0, 2], favorite: 1, events: [], reached: {} },
+    { fanId: 'b', ranking: [0, 1, 2], favorite: 0, events: [], reached: {} },
+    { fanId: 'c', ranking: [1, 2, 0], favorite: 1, events: [], reached: {} },
+    { fanId: 'd', ranking: [0, 2, 1], favorite: 0, events: [], reached: {} },
+    { fanId: 'old', favorite: 1, events: [], reached: {} }, // old client: favourite only
+  ];
+  const rs = rankStats(3, sessions);
+  assert.deepStrictEqual(rs[1].rankDist, [2, 1, 1]);
+  assert.strictEqual(rs[1].firsts, 3); assert.strictEqual(rs[0].firsts, 2);
+  assert.strictEqual(rs[0].avgRank, 1.75); assert.strictEqual(rs[1].avgRank, 1.75); assert.strictEqual(rs[2].avgRank, 2.5);
+  assert.strictEqual(rs[0].borda, 5); assert.strictEqual(rs[2].borda, 2);
+  assert.strictEqual(aggregate(T3, sessions).winner, 1, 'most 1st places');
+  // tie on 1st places -> better average rank wins
+  const tie = sessions.slice(0, 4).concat({ fanId: 'e', ranking: [0, 1, 2], favorite: 0, events: [], reached: {} },
+    { fanId: 'f', ranking: [1, 0, 2], favorite: 1, events: [], reached: {} });
+  const r = aggregate(T3, tie); // A: 3 firsts, B: 3 firsts; A avg (1+2+3+1+1+2)/6... compare
+  const a = r.versions[0], b = r.versions[1];
+  assert.strictEqual(a.votes, b.votes);
+  assert.strictEqual(r.winner, a.avgRank <= b.avgRank ? 0 : 1);
+  const st = analyze(T3, sessions);
+  assert.strictEqual(st.ranking.count, 4); assert.ok(st.ranking.friedman);
+  const rv = fanReveal(T3, sessions, sessions[2]);
+  assert.deepStrictEqual(rv.myRanking, [1, 2, 0]);
+  assert.strictEqual(rv.crowdRanking[2], 2, 'C is last for the crowd');
+  assert.deepStrictEqual(fanReveal(T3, sessions, sessions[4]).myRanking, [1], 'old client');
+});
