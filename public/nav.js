@@ -36,7 +36,7 @@
       links = me.role === 'artist'
         ? link('/studio', 'Studio', '🎚️') + link('/studio#rewards', 'Tickets', '🎟️') + link('/live', 'Live', '🎤')
         : link('/feed', 'Feed', '🎧') + link('/feed#tickets', 'My tickets', '🎟️');
-      const pts = me.role !== 'artist' && points ? `<a class="hn-pts" href="/feed#tickets" title="Your points">⭐ <b>${points.balance}</b></a>` : '';
+      const pts = me.role !== 'artist' && points ? `<a class="hn-pts" href="/rewards" title="Your points and rewards">⭐ <b>${points.balance}</b></a>` : '';
       right = `${pts}<button type="button" class="hn-me" aria-haspopup="menu" aria-expanded="false" aria-label="Your account: ${esc(me.name)}">${avatar(me, 'sm')}<span class="hn-caret" aria-hidden="true">▾</span></button>`;
     }
     nav.innerHTML = `<a class="nav-brand hn-brand" href="${me ? (me.role === 'artist' ? '/studio' : '/feed') : '/'}"><span class="dot"></span>HYPEMAP</a>
@@ -62,6 +62,7 @@
     ] : [
       item('/feed', '🎧', 'My feed'),
       item('/feed#tickets', '🎟️', 'My tickets'),
+      item('/rewards', '⭐', 'Rewards & points'),
       item('/feed#me', '📸', 'Profile photo'),
     ];
     return `<div class="hn-menu" role="menu" hidden>

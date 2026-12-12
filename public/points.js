@@ -46,7 +46,7 @@
           : `<b>${balance} points</b>: enough for “${esc(next.reward.title)}” 🎉`}</p>
         ${next.missing ? '' : `<button type="button" class="cta pts-claim">Claim my free ticket</button>`}`
         : `<p class="pts-next"><b>${balance} points</b> · no ticket offers open right now</p>`}
-      <a class="pts-link" href="/feed#tickets">My tickets →</a></div>`;
+      <a class="pts-link" href="/rewards">My rewards & tickets →</a></div>`;
     el.classList.remove('hidden');
     if (points.earned) countUp(el.querySelector('.pts-big'), points.earned);
     const bar = el.querySelector('.pts-bar i');
@@ -58,7 +58,7 @@
       if (!v) { btn.disabled = false; return; }
       el.querySelector('.pts-card').innerHTML = `<div class="pts-top"><span class="pts-em" aria-hidden="true">🎟️</span>
         <div><b>You’re on the guest list!</b><small>“${esc(next.reward.title)}”. Say your name at the door.</small></div></div>
-        <a class="pts-link" href="/feed#tickets">See my tickets →</a>`;
+        <a class="pts-link" href="/rewards">See my tickets →</a>`;
     };
   }
 

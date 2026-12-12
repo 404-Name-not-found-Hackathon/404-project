@@ -1208,6 +1208,7 @@ async function handle(req, res) {
     if (/^\/cd\/[\w-]+$/.test(p)) rel = '/concert-dashboard.html';
     if (p === '/login' || p === '/signup') rel = '/login.html';
     if (p === '/feed') rel = '/feed.html';
+    if (p === '/rewards') rel = '/rewards.html';
     if (/^\/a\/[\w-]+$/.test(p)) rel = '/artist.html';
     const file = path.normalize(path.join(PUBLIC_DIR, rel));
     if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
