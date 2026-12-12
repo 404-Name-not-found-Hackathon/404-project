@@ -101,10 +101,13 @@
     <p class="rank hidden" id="rank"></p>
     <p class="lead" id="thanksText">Your taps go straight to the artist and help shape the final release.</p>
     <div class="reveal hidden" id="reveal">
-      <div class="panel badge-card" id="badgeCard"></div>
-      <h2>How everyone voted</h2>
-      <div id="revealBars"></div>
+      <p class="callout" id="callout"></p>
+      <h2>The versions were…</h2>
+      <div class="flips" id="flips"></div>
+      <h2 id="ordersTitle">Your order vs everyone</h2>
+      <div class="orders" id="orders"></div>
       <p class="small muted" id="revealNote"></p>
+      <div class="panel badge-card pop" id="badgeCard"></div>
     </div>
   </div>
   <div class="dock"><button id="share" class="cta">Share with a friend</button></div>
@@ -112,6 +115,7 @@
 
 <div id="fx" aria-hidden="true"></div>
 <audio id="audio" preload="auto" playsinline></audio>
+<script src="/sharecard.js"></script>
 <script src="/listen.js"></script>
 </body>
 </html>

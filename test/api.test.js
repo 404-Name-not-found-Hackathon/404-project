@@ -325,6 +325,26 @@ test('one vote per account across devices; anonymous unchanged', async () => {
   assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0004', favorite: 2 })).status, 201);
 });
 
+// ---------- #30 reveal + show code ----------
+test('reveal tells a returning fan their fan number', async () => {
+  const t = await newTest();
+  await post(`/api/tests/${t.id}/sessions`, { fanId: 'reveal-first-01', favorite: 0 });
+  await post(`/api/tests/${t.id}/sessions`, { fanId: 'reveal-second-02', favorite: 1 });
+  const rv = await (await fetch(`${BASE}/api/tests/${t.id}/reveal?fan=reveal-second-02`)).json();
+  assert.strictEqual(rv.fanNumber, 2);
+});
+
+test('show code check: right, wrong, and limited guesses', async () => {
+  const c = await (await post('/api/concerts', { artist: 'B', venue: 'V', setlist: 'One' })).json();
+  const check = (code, h = {}) => fetch(`${BASE}/api/concerts/${c.id}/check-code`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify({ code }) });
+  assert.deepStrictEqual(await (await check(c.code)).json(), { ok: true });
+  const wrong = c.code === '1111' ? '2222' : '1111';
+  const h = { 'X-Forwarded-For': '203.0.113.77' };
+  for (let i = 0; i < 12; i++) assert.deepStrictEqual(await (await check(wrong, h)).json(), { ok: false });
+  assert.strictEqual((await check(c.code, h)).status, 429, 'even the right code is refused after too many wrong ones');
+  assert.strictEqual((await fetch(`${BASE}/api/concerts/${c.id}/reviews`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h },
+    body: JSON.stringify({ code: c.code, fanId: 'gig-guesser-01', songs: { 0: { score: 5 } } }) })).status, 429);
+  assert.strictEqual((await check(c.code)).status, 200, 'other clients unaffected');
 // ---------- #25 backend fixes ----------
 test('half-uploaded previews stay hidden and cannot start', async () => {
   const art = await signup('artist'), fan = await signup('listener');

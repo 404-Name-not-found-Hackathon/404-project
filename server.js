@@ -33,6 +33,8 @@ const AUDIO_SECRET = process.env.AUDIO_SECRET || (() => {
   const s = crypto.randomBytes(32).toString('base64url'); fs.writeFileSync(SECRET_FILE, s, { mode: 0o600 }); return s;
 })();
 const loginLimit = A.rateLimiter();
+// Show codes are only 4 digits: limit wrong guesses per show and client (check-code + review together)
+const codeLimit = A.rateLimiter({ max: 12, windowMs: 60 * 60 * 1000 });
 
 // Abuse limits for the public deploy (per client IP and, when logged in, per account). Override with env vars.
 const HOUR = 3600 * 1000;
@@ -414,7 +416,9 @@ async function handle(req, res) {
     const c = db.concerts[m[1]];
     if (!c) return send(res, 404, { error: 'Show not found' });
     const b = await readJson(req);
-    if (String(b.code || '').trim() !== c.code) return send(res, 403, { error: 'Wrong show code. It is on the screen at the venue.', badCode: true });
+    const guessKey = `${c.id}|${clientIp(req)}`;
+    if (codeLimit.blocked(guessKey)) return send(res, 429, { error: 'Too many wrong codes. Try again later.', rateLimited: true });
+    if (String(b.code || '').trim() !== c.code) { codeLimit.fail(guessKey); return send(res, 403, { error: 'Wrong show code. It is on the screen at the venue.', badCode: true }); }
     const cookieFan = parseCookies(req)[FAN_COOKIE];
     const fanId = validFanId(b.fanId) ? b.fanId : validFanId(cookieFan) ? cookieFan : null;
     if (!fanId) return send(res, 400, { error: 'Missing fan id. Reload the page and try again.' });
@@ -434,6 +438,18 @@ async function handle(req, res) {
     res.setHeader('Set-Cookie', fanCookie(fanId));
     return send(res, 201, { ok: true, fanNumber: list.length });
   }
+  // Check the show code as soon as the fan types 4 digits (for instant feedback); wrong guesses are limited
+  if (req.method === 'POST' && (m = /^\/api\/concerts\/([\w-]+)\/check-code$/.exec(p))) {
+    const c = db.concerts[m[1]];
+    if (!c) return send(res, 404, { error: 'Show not found' });
+    const b = await readJson(req);
+    const guessKey = `${c.id}|${clientIp(req)}`;
+    if (codeLimit.blocked(guessKey)) return send(res, 429, { error: 'Too many wrong codes. Try again later.', rateLimited: true });
+    const ok = String(b.code || '').trim() === c.code;
+    if (!ok) codeLimit.fail(guessKey);
+    return send(res, 200, { ok });
+  }
+
   if (req.method === 'GET' && (m = /^\/api\/concerts\/([\w-]+)\/results$/.exec(p))) {
     const c = db.concerts[m[1]];
     if (!c || url.searchParams.get('key') !== c.adminKey) return send(res, 404, { error: 'Not found or wrong key' });
