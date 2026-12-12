@@ -1,5 +1,5 @@
 /* HypeMap Live: concert reviews (fan page, create page, dashboard) */
-.pill { background: var(--love); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .1em; padding: 3px 8px; border-radius: 6px; }
+.pill { background: var(--love); color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .1em; padding: 3px 8px; border-radius: 6px; }
 textarea { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: #0f0f14; color: var(--text);
   font: inherit; font-size: 16px; resize: vertical; }
 .code-input { font-size: 34px !important; letter-spacing: .5em; text-align: center; font-weight: 800; padding: 14px !important; }
@@ -22,7 +22,7 @@ a.btn.cta { justify-content: center; }
 .faces button { flex-direction: column; gap: 0; padding: 6px 0; height: 56px; justify-content: center; border-radius: 14px;
   background: #0f0f14; color: var(--text); border: 1px solid var(--line); }
 .faces button span { font-size: 24px; line-height: 1.1; filter: grayscale(.8); transition: filter .15s, transform .15s; }
-.faces button small { font-size: 11px; color: var(--muted); }
+.faces button small { font-size: 13px; color: var(--muted); }
 .faces button.sel { background: rgba(255, 209, 102, .14); border-color: var(--accent); }
 .faces button.sel span { filter: none; transform: scale(1.2); }
 .song .tags { margin-top: 10px; }
@@ -35,7 +35,7 @@ a.btn.cta { justify-content: center; }
 .setrow:first-of-type { border-top: 0; }
 .setrow .num { width: 26px; height: 26px; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-size: 13px; font-weight: 800; }
 .setrow .head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.verdict { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
+.verdict { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
 .verdict.highlight { background: rgba(255, 209, 102, .18); color: var(--accent); }
 .verdict.rework { background: rgba(77, 171, 255, .16); color: var(--drop); }
 .verdict.keep { background: rgba(255, 255, 255, .06); color: var(--muted); }

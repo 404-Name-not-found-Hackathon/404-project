@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HypeMap — your feed</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/account.css">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+</head>
+<body class="app">
+<div class="wrap feedw">
+  <header class="topnav" id="topnav"></header>
+  <p class="eyebrow">Your feed</p>
+  <h1 id="hello">Previews for you</h1>
+  <p class="lead">Unreleased tracks from the artists you follow. Some lock after the first fans, so don’t wait.</p>
+
+  <div id="feed" class="cards" aria-live="polite"><div class="skel"></div><div class="skel"></div></div>
+
+  <div class="search">
+    <label for="q"><b>Find artists to follow</b></label>
+    <input id="q" type="search" placeholder="Search by name" autocomplete="off">
+  </div>
+  <div id="artists" class="cards"></div>
+</div>
+<script src="/nav.js"></script>
+<script src="/feed.js"></script>
+</body>
+</html>
