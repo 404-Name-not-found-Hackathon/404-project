@@ -60,6 +60,35 @@
 .skel-group:not(.is-on) .skel::after { animation: none; }
 @media (max-width: 600px) { .skel-block { height: 120px; } }
 /* === MOTION: system (end) === */
+/* === MOTION: fan page (start) ===
+   Used by public/motion.js. The version slide and the ranking FLIP need no CSS: they run on element.animate(). */
+
+/* Rank number pop, as a class for markup that is re-rendered (motion.js uses the same values). */
+@keyframes hm-pop { from { transform: scale(.6); } }
+.hm-pop { animation: hm-pop var(--t-med) var(--ease-pop); }
+
+/* Breathing glow behind the play area. motion.js writes one number per frame (--level, 0..1) on .hm-glow-el.
+   The gradient is static; only transform and opacity change. It stays inside its host (8% inset, max scale 1.15),
+   so it can never cause horizontal scroll. */
+:where(.hm-glow) { position: relative; }
+.hm-glow { isolation: isolate; }
+.hm-glow-el {
+  position: absolute; top: 8%; right: 8%; bottom: 8%; left: 8%; z-index: -1;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 77, 109, .55), rgba(255, 77, 109, .22) 55%, rgba(255, 77, 109, 0));
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--love) 55%, transparent), color-mix(in srgb, var(--love) 22%, transparent) 55%, transparent);
+  opacity: 0; transform: scale(1);
+  transition: opacity var(--t-med) var(--ease-out), transform var(--t-med) var(--ease-out);
+}
+.hm-glow.is-playing > .hm-glow-el {
+  opacity: calc(.35 + var(--level, 0) * .5);
+  transform: scale(calc(1 + var(--level, 0) * .15));
+  transition: none;
+  will-change: transform, opacity;
+  animation: hm-glow-in var(--t-med) var(--ease-out);
+}
+@keyframes hm-glow-in { from { opacity: 0; } }
+/* === MOTION: fan page (end) === */
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
