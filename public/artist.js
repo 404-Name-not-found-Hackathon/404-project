@@ -20,7 +20,7 @@
       : me.role === 'listener' ? `<button type="button" class="follow${data.following ? ' on' : ''}" id="followBtn" aria-pressed="${data.following}">${data.following ? 'Following' : 'Follow'}</button>` : '';
     $('profile').innerHTML = `
       <p class="eyebrow">Artist</p>
-      <div class="phead"><span class="avatar big" aria-hidden="true">${esc(a.name.trim().charAt(0).toUpperCase())}</span>
+      <div class="phead">${HMAvatar.html(a, 'big')}
         <div><h1>${esc(a.name)}</h1><span class="pstats" id="fcount">${count(data.followers)}</span></div></div>
       ${a.bio ? `<p class="pbio">${esc(a.bio)}</p>` : ''}
       <div class="pactions">${btn}<button type="button" class="ghost" id="shareBtn">Share</button></div>`;

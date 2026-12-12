@@ -16,6 +16,9 @@
   <p class="eyebrow">Your feed</p>
   <h1 id="hello">Previews for you</h1>
   <p class="lead">Unreleased tracks from the artists you follow. Some lock after the first fans, so don’t wait.</p>
+  <div class="me-row hidden" id="me"><span id="meAv"></span>
+    <div><button type="button" class="ghost small-btn" id="meAvBtn">Add a profile photo</button>
+      <button type="button" class="ghost small-btn hidden" id="meAvDel">Remove</button></div></div>
 
   <div id="feed" class="cards" aria-live="polite"><div class="skel"></div><div class="skel"></div></div>
 
@@ -25,6 +28,7 @@
   </div>
   <div id="artists" class="cards"></div>
 </div>
+<script src="/avatar.js"></script>
 <script src="/nav.js"></script>
 <script src="/feed.js"></script>
 <script src="/chat.js" defer></script>

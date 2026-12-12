@@ -699,3 +699,44 @@ test('chat: artist context has real stats and the page they are on', async () =>
   assert.ok(sys.includes('Preview "Neon"') && sys.includes(`id ${t.id}`)); assert.ok(sys.includes('AUDIO NOT UPLOADED YET'));
   assert.ok(sys.includes(`looking at the dashboard of "Neon"`));
 });
+
+// ---------- profile photos ----------
+test('profile photo: upload, shown on profile/preview/listeners, replaced, removed; only real images', async () => {
+  const artist = await signup('artist'), fan = await signup('listener');
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]);
+  const put = (who, body, type) => fetch(`${BASE}/api/me/avatar`, { method: 'PUT', body, headers: { 'Content-Type': type, Cookie: who.cookie } });
+  assert.strictEqual((await fetch(`${BASE}/api/me/avatar`, { method: 'PUT', body: png, headers: { 'Content-Type': 'image/png' } })).status, 401);
+  assert.strictEqual((await put(artist, Buffer.from('<svg onload="alert(1)"/>'), 'image/svg+xml')).status, 415);
+  assert.strictEqual((await put(artist, Buffer.from('not really a png at all'), 'image/png')).status, 415);
+
+  let r = await put(artist, png, 'image/png');
+  assert.strictEqual(r.status, 200);
+  const first = (await r.json()).user.avatarUrl;
+  assert.match(first, /^\/avatars\/[\w-]+\.png$/);
+  const img = await fetch(BASE + first);
+  assert.strictEqual(img.status, 200);
+  assert.strictEqual(img.headers.get('content-type'), 'image/png');
+  assert.match(img.headers.get('cache-control'), /immutable/);
+
+  // the photo travels with the artist: profile, previews, and the "followers who listened" list
+  const prof = await (await fetch(`${BASE}/api/artists/${artist.user.id}`)).json();
+  assert.strictEqual(prof.artist.avatarUrl, first);
+  const t = await preview(artist);
+  assert.strictEqual((await (await as(artist.cookie, '/api/me/previews')).json())[0].artistAvatar, first);
+  await put(fan, png, 'image/png');
+  await as(fan.cookie, `/api/artists/${artist.user.id}/follow`, 'POST', {});
+  await as(fan.cookie, `/api/tests/${t.id}/start`, 'POST', { fanId: 'f-avatar' });
+  const ls = await (await as(artist.cookie, `/api/tests/${t.id}/listeners`)).json();
+  assert.match(ls.followers[0].avatarUrl, /^\/avatars\//);
+
+  // a new upload replaces the file; removing clears it
+  r = await put(artist, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40)]), 'image/jpeg');
+  const second = (await r.json()).user.avatarUrl;
+  assert.match(second, /\.jpg$/);
+  assert.notStrictEqual(second, first);
+  await new Promise(res => setTimeout(res, 50));
+  assert.strictEqual((await fetch(BASE + first)).status, 404);
+  r = await as(artist.cookie, '/api/me/avatar', 'DELETE');
+  assert.strictEqual((await r.json()).user.avatarUrl, null);
+  assert.strictEqual((await fetch(`${BASE}/avatars/../db.json`)).status, 404);
+});
