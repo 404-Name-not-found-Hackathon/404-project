@@ -24,6 +24,22 @@
 
   <div id="feed" class="cards" aria-live="polite"><div class="skel"></div><div class="skel"></div></div>
 
+  <section id="tickets" class="tickets hidden" aria-labelledby="tkTitle">
+    <p class="eyebrow">🎟️ My tickets</p>
+    <h2 id="tkTitle">Free tickets</h2>
+    <div id="tkList" class="cards"></div>
+  </section>
+
+  <section class="recs" id="recs" aria-labelledby="recTitle">
+    <div class="recs-head"><h2 id="recTitle">Artists you might like</h2>
+      <button type="button" class="ghost small-btn" id="tuneBtn" aria-expanded="false" aria-controls="genrePick">🎚️ My genres</button></div>
+    <div class="genre-pick hidden" id="genrePick">
+      <p class="muted small" id="pickHint">Pick what you listen to (up to 5). Recommendations follow your picks and the artists you follow.</p>
+      <div class="gchips" id="gchips" role="group" aria-label="Your genres"></div>
+    </div>
+    <div id="recList" class="cards" aria-live="polite"></div>
+  </section>
+
   <div class="search">
     <label for="q"><b>Find artists to follow</b></label>
     <input id="q" type="search" placeholder="Search by name" autocomplete="off">
@@ -32,8 +48,8 @@
 </div>
 <script src="/avatar.js"></script>
 <script src="/nav.js"></script>
-<script src="/rewards-fan-api.js"></script><!-- REWARDS(#37) -->
-<script src="/rewards-ui.js"></script><!-- REWARDS(#37) -->
+<script src="/points.js"></script>
+<script src="/fx.js"></script>
 <script src="/feed.js"></script>
 <script src="/chat.js" defer></script>
 </body>

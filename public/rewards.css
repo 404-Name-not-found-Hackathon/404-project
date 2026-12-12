@@ -87,3 +87,6 @@ dialog.rw-dialog::backdrop { background: rgba(0, 0, 0, .65); }
   .rw-full .rw-code { font-size: 18px; }
   .rw-full-hint, .rw-full-meta { display: none; }
 }
+
+/* guest-list tickets (no QR since #61) */
+.rw-guest { margin: 8px 0 0; color: #6ee7b7; font-weight: 600; font-size: 14px; }

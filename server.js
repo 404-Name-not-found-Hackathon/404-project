@@ -3,10 +3,12 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const crypto = require('crypto');
 const { aggregate } = require('./lib/aggregate');
 const { producerNotes } = require('./lib/ai');
 const { analyze, fanReveal, CRITERIA, criteriaFor } = require('./lib/analysis');
+const G = require('./lib/genres');
 const { analyzeConcert, SHOW_CRITERIA, SONG_TAGS } = require('./lib/concert');
 const A = require('./lib/accounts');
 const RW = require('./lib/rewards');
@@ -161,7 +163,7 @@ function imageType(buf) {
   return null;
 }
 function userJson(u, self = false) {
-  const j = { id: u.id, role: u.role, name: u.name, bio: u.bio || '', avatarUrl: avatarUrl(u) };
+  const j = { id: u.id, role: u.role, name: u.name, bio: u.bio || '', avatarUrl: avatarUrl(u), genres: u.genres || [] };
   if (self) j.email = u.email;
   return j;
 }
@@ -231,16 +233,39 @@ function rewardJson(r) {
 function myRewardJson(r) {
   const c = r.concertId && db.concerts[r.concertId], vs = Object.values(db.vouchers).filter(v => v.rewardId === r.id);
   return { id: r.id, title: r.title, description: r.description, cost: r.cost, stock: r.stock, active: r.active, expiresAt: r.expiresAt || null,
-    concert: c ? { id: c.id, venue: c.venue, date: c.date } : null, claimed: r.claimed, redeemed: vs.filter(v => v.status === 'redeemed').length,
-    left: rewardLeft(r), vouchers: vs.sort((a, b) => b.issuedAt - a.issuedAt).map(v => ({ code: v.code, userName: (db.users[v.userId] || {}).name || '',
-      status: v.status, issuedAt: v.issuedAt, redeemedAt: v.redeemedAt || null })) };
+    concert: c ? { id: c.id, venue: c.venue, date: c.date } : null, claimed: r.claimed,
+    left: rewardLeft(r), vouchers: vs.sort((a, b) => b.issuedAt - a.issuedAt).map(v => { const u = db.users[v.userId] || {};
+      return { code: v.code, userId: v.userId, userName: u.name || '', avatarUrl: u.avatarUrl || null, gifted: !!v.gifted, status: v.status, issuedAt: v.issuedAt }; }) };
 }
 function voucherJson(v) {
   const r = db.rewards[v.rewardId];
-  return { code: v.code, status: v.status, issuedAt: v.issuedAt, redeemedAt: v.redeemedAt || null, reward: r ? rewardJson(r) : null };
+  return { code: v.code, status: v.status, gifted: !!v.gifted, issuedAt: v.issuedAt, reward: r ? rewardJson(r) : null };
 }
-const originOf = req => `${isHttps(req) ? 'https' : 'http'}://${req.headers.host || 'localhost'}`;
-const voucherQr = (req, code) => `/qr.svg?data=${encodeURIComponent(`${originOf(req)}/check?code=${code}`)}`;
+// The artist's most loyal fans (accounts only): who reviewed their tracks and shows, how seriously, whether they follow.
+// Used by the studio to hand out tickets by hand.
+function loyalFans(artistId) {
+  const fans = {};
+  const fan = id => (fans[id] = fans[id] || { id, tracks: 0, shows: 0, q: [], last: 0 });
+  for (const t of testsOwnedBy(artistId)) for (const s of db.sessions[t.id] || []) {
+    if (!s.userId || s.userId === artistId) continue;
+    const f = fan(s.userId); f.tracks++; f.last = Math.max(f.last, s.at || 0); if (s.quality) f.q.push(s.quality.score);
+  }
+  for (const c of myConcerts(artistId)) for (const rv of db.concertReviews[c.id] || []) {
+    if (!rv.userId || rv.userId === artistId) continue;
+    const f = fan(rv.userId); f.shows++; f.last = Math.max(f.last, rv.at || 0); if (rv.quality) f.q.push(rv.quality.score);
+  }
+  const mine = new Set(Object.values(db.rewards).filter(r => r.ownerId === artistId).map(r => r.id));
+  return Object.values(fans).map(f => {
+    const u = db.users[f.id]; if (!u) return null;
+    const quality = f.q.length ? f.q.reduce((a, b) => a + b, 0) / f.q.length : null, follower = follows(f.id, artistId);
+    const tickets = Object.values(db.vouchers).filter(v => v.userId === f.id && mine.has(v.rewardId) && v.status !== 'cancelled')
+      .map(v => ({ code: v.code, rewardId: v.rewardId, title: db.rewards[v.rewardId].title, gifted: !!v.gifted }));
+    // reviews count most, serious ones more; following adds a little
+    const score = Math.round(10 * (f.tracks + f.shows) * (quality == null ? 0.7 : 0.4 + 0.6 * quality) + (follower ? 8 : 0));
+    return { id: u.id, name: u.name, avatarUrl: u.avatarUrl || null, follower, tracks: f.tracks, shows: f.shows,
+      quality: quality == null ? null : Math.round(100 * quality) / 100, lastAt: f.last, score, tickets };
+  }).filter(Boolean).sort((a, b) => b.score - a.score || b.lastAt - a.lastAt).slice(0, 100);
+}
 const myConcerts = id => Object.values(db.concerts).filter(c => c.ownerId === id);
 
 // Creation logic shared by the normal routes and the AI setup assistant (same validation for both).
@@ -441,7 +466,7 @@ function publicTest(t, viewer = {}) {
 const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function servePageWithPreview(req, res, file, p) {
   fs.readFile(file, 'utf8', (err, html) => {
-    if (err) { res.writeHead(404); return res.end('Not found'); }
+    if (err) return notFound(req, res);
     const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim().replace(/[^\w.:-]/g, '');
     let title = 'HypeMap: hear it before anyone else', desc = 'Unreleased tracks, blind tests, and the moments fans love.';
@@ -456,16 +481,45 @@ function servePageWithPreview(req, res, file, p) {
     }
     const out = html.replaceAll('__ORIGIN__', `${proto}://${host}`).replaceAll('__OG_TITLE__', escHtml(title)).replaceAll('__OG_DESC__', escHtml(desc))
       .replaceAll('__OG_URL__', `${proto}://${host}${p}`);
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-    res.end(out);
+    sendBody(req, res, 200, 'text/html; charset=utf-8', out, { 'Cache-Control': 'no-cache' });
   });
 }
 
 // Serves a file with HTTP Range support (needed for seeking audio, esp. Safari).
+// ---------- static files: gzip, cache validation, HEAD, a friendly 404 ----------
+// Text files are gzipped once and kept in memory (keyed by path + mtime): about 3x smaller on venue Wi-Fi.
+// Every file gets an ETag, so a reload costs a tiny 304 instead of the whole file. HEAD answers like GET without a body.
+const GZIP_TYPES = /^(text\/|application\/(javascript|json)|image\/svg)/;
+const gzCache = new Map();
+const wantsGzip = req => /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+function gzipped(key, buf) {
+  let hit = gzCache.get(key);
+  if (!hit) { hit = zlib.gzipSync(buf, { level: 9 }); if (gzCache.size > 200) gzCache.clear(); gzCache.set(key, hit); }
+  return hit;
+}
+// Sends a body we already have (pages with link previews): gzip when it helps, nothing after the headers for HEAD
+function sendBody(req, res, status, type, body, headers = {}) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+  const zip = buf.length > 1024 && GZIP_TYPES.test(type) && wantsGzip(req);
+  const out = zip ? zlib.gzipSync(buf) : buf;
+  res.writeHead(status, { 'Content-Type': type, 'Content-Length': out.length, ...(zip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}), ...headers });
+  res.end(req.method === 'HEAD' ? undefined : out);
+}
+// Unknown page in a browser: our own 404 page (with a way back) instead of a bare "Not found"
+function notFound(req, res) {
+  if (/text\/html/.test(String(req.headers.accept || ''))) {
+    return fs.readFile(path.join(PUBLIC_DIR, '404.html'), (err, html) => err
+      ? (res.writeHead(404), res.end('Not found'))
+      : sendBody(req, res, 404, 'text/html; charset=utf-8', html, { 'Cache-Control': 'no-cache' }));
+  }
+  res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found');
+}
 function serveFile(req, res, file) {
   fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
+    if (err || !st.isFile()) return notFound(req, res);
     const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const cache = res.getHeader('Cache-Control') ? {} : { 'Cache-Control': 'no-cache' }; // avatars set their own (immutable)
     const range = req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
     if (range) {
       let start = range[1] ? parseInt(range[1], 10) : st.size - parseInt(range[2], 10);
@@ -473,18 +527,32 @@ function serveFile(req, res, file) {
       if (isNaN(start) || start < 0) start = 0;
       end = Math.min(end, st.size - 1);
       if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
-      res.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes',
+      res.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes', ETag: etag,
         'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
-      fs.createReadStream(file, { start, end }).pipe(res);
-    } else {
-      res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': st.size });
-      fs.createReadStream(file).pipe(res);
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(file, { start, end }).pipe(res);
     }
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, ...cache }); return res.end(); }
+    if (GZIP_TYPES.test(type) && wantsGzip(req) && st.size > 1024 && st.size < 5 * 1024 * 1024) {
+      return fs.readFile(file, (e, buf) => {
+        if (e) return notFound(req, res);
+        const gz = gzipped(`${file}:${st.mtimeMs}`, buf);
+        res.writeHead(200, { 'Content-Type': type, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', 'Content-Length': gz.length, ETag: etag, ...cache });
+        res.end(req.method === 'HEAD' ? undefined : gz);
+      });
+    }
+    res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': st.size, ETag: etag, ...cache });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(file).pipe(res);
   });
 }
 
 // ---------- routes ----------
 async function handle(req, res) {
+  // Basic hardening for every response: no MIME sniffing, no framing by other sites, no full URLs (private keys) in Referer
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   const url = new URL(req.url, 'http://localhost');
   const me = currentUser(req);
   const p = url.pathname;
@@ -766,6 +834,7 @@ async function handle(req, res) {
         me.name = name;
       }
       if (b.bio != null) me.bio = String(b.bio).trim().slice(0, 280);
+      if (b.genres != null) { const g = G.parseGenres(b.genres, me.role); if (!g.ok) return send(res, 400, { error: g.error }); me.genres = g.value; }
       save();
     }
     return send(res, 200, { user: userJson(me, true) });
@@ -795,6 +864,15 @@ async function handle(req, res) {
     db.follows[me.id] = req.method === 'POST' ? [...new Set([...list, a.id])] : list.filter(x => x !== a.id);
     save();
     return send(res, 200, { following: req.method === 'POST', followers: followersOf(a.id) });
+  }
+  // The genre list (labels for the chips) and "who to follow" for a listener, based on genres
+  if (req.method === 'GET' && p === '/api/genres') return send(res, 200, { genres: G.GENRES, max: G.MAX });
+  if (req.method === 'GET' && p === '/api/me/recommendations') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (me.role !== 'listener') return send(res, 403, { error: 'Recommendations are for listeners' });
+    const recs = G.recommend({ users: db.users, follows: db.follows, me, followersOf });
+    return send(res, 200, recs.map(r => ({ ...userJson(r.artist), followers: r.followers, because: r.because,
+      previews: testsOwnedBy(r.artist.id).filter(t => isReady(t) && canAccess(t, me)).length })));
   }
   if (req.method === 'GET' && p === '/api/feed') {
     if (!me) return send(res, 401, { error: 'Not logged in' });
@@ -937,33 +1015,54 @@ async function handle(req, res) {
     const balance = balanceOf(me.id);
     if (balance < r.cost) return send(res, 402, { error: `You need ${r.cost - balance} more points`, missing: r.cost - balance, balance });
     const code = RW.voucherCode(c => !!db.vouchers[c]);
-    const v = { code, rewardId: r.id, userId: me.id, status: 'issued', issuedAt: Date.now(), redeemedAt: null };
+    const v = { code, rewardId: r.id, userId: me.id, status: 'issued', issuedAt: Date.now() };
     db.vouchers[code] = v; r.claimed++;
     ledger(me.id).push({ id: newId(), at: Date.now(), kind: 'claim', ref: code, points: -r.cost, note: `Claimed: ${r.title}` });
     save();
-    return send(res, 201, { voucher: voucherJson(v), qr: voucherQr(req, code), balance: balanceOf(me.id) });
+    return send(res, 201, { voucher: voucherJson(v), balance: balanceOf(me.id) });
   }
   if (req.method === 'GET' && p === '/api/me/vouchers') {
     if (!me) return send(res, 401, { error: 'Not logged in' });
     return send(res, 200, Object.values(db.vouchers).filter(v => v.userId === me.id).sort((a, b) => b.issuedAt - a.issuedAt)
-      .map(v => ({ ...voucherJson(v), qr: voucherQr(req, v.code) })));
+      .map(voucherJson));
   }
-  if (req.method === 'POST' && (m = /^\/api\/vouchers\/([\w-]+)\/(redeem|cancel)$/.exec(p))) {
+  // The artist's loyal fans, to hand out tickets by hand
+  if (req.method === 'GET' && p === '/api/me/fans') {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    if (me.role !== 'artist') return send(res, 403, { error: 'Only artists have fans here' });
+    return send(res, 200, loyalFans(me.id));
+  }
+  // The artist gives one of their tickets to a fan (no points needed): { userId }
+  if (req.method === 'POST' && (m = /^\/api\/rewards\/([\w-]+)\/give$/.exec(p))) {
+    if (!me) return send(res, 401, { error: 'Not logged in' });
+    const r = db.rewards[m[1]];
+    if (!r || r.ownerId !== me.id) return send(res, 404, { error: 'Reward not found' });
+    const b = await readJson(req), fanUser = db.users[String(b.userId || '')];
+    if (!fanUser || fanUser.role !== 'listener') return send(res, 400, { error: 'Pick a fan account' });
+    if (rewardLeft(r) <= 0) return send(res, 410, { error: 'No tickets left in this batch. Add more first.' });
+    if (Object.values(db.vouchers).some(v => v.rewardId === r.id && v.userId === fanUser.id && v.status !== 'cancelled'))
+      return send(res, 409, { error: `${fanUser.name} already has this ticket` });
+    const code = RW.voucherCode(c => !!db.vouchers[c]);
+    const v = { code, rewardId: r.id, userId: fanUser.id, status: 'issued', gifted: true, issuedAt: Date.now() };
+    db.vouchers[code] = v; r.claimed++; save();
+    return send(res, 201, { voucher: voucherJson(v), userName: fanUser.name, reward: myRewardJson(r) });
+  }
+  // revoke: the artist takes a ticket back (points refunded if the fan paid); cancel: the fan gives it back
+  if (req.method === 'POST' && (m = /^\/api\/vouchers\/([\w-]+)\/(revoke|cancel)$/.exec(p))) {
     if (!me) return send(res, 401, { error: 'Not logged in' });
     const v = db.vouchers[String(m[1]).toUpperCase()], r = v && db.rewards[v.rewardId];
-    if (m[2] === 'redeem') {
-      // only the artist who offered the reward can scan its tickets at the door
-      if (!v || !r || r.ownerId !== me.id) return send(res, 404, { error: 'Not a ticket for your shows' });
-      const fan = db.users[v.userId], listenerName = fan ? fan.name : '';
-      if (v.status === 'redeemed') return send(res, 409, { error: 'Already used', redeemedAt: v.redeemedAt, voucher: voucherJson(v), listenerName });
-      if (v.status === 'cancelled') return send(res, 409, { error: 'This ticket was given back', voucher: voucherJson(v), listenerName });
-      v.status = 'redeemed'; v.redeemedAt = Date.now(); save();
-      return send(res, 200, { ok: true, voucher: voucherJson(v), listenerName, reward: myRewardJson(r) });
+    if (m[2] === 'revoke') {
+      if (!v || !r || r.ownerId !== me.id) return send(res, 404, { error: 'Not one of your tickets' });
+      if (v.status === 'cancelled') return send(res, 409, { error: 'Already taken back' });
+      v.status = 'cancelled'; r.claimed = Math.max(0, r.claimed - 1);
+      if (!v.gifted) ledger(v.userId).push({ id: newId(), at: Date.now(), kind: 'refund', ref: v.code, points: r.cost, note: `Ticket taken back: ${r.title}` });
+      save();
+      return send(res, 200, { ok: true, reward: myRewardJson(r) });
     }
     if (!v || v.userId !== me.id) return send(res, 404, { error: 'Ticket not found' });
-    if (v.status !== 'issued') return send(res, 409, { error: v.status === 'redeemed' ? 'This ticket was already used' : 'Already given back' });
+    if (v.status !== 'issued') return send(res, 409, { error: 'Already given back' });
     v.status = 'cancelled'; if (r) r.claimed = Math.max(0, r.claimed - 1);
-    ledger(me.id).push({ id: newId(), at: Date.now(), kind: 'refund', ref: v.code, points: r ? r.cost : 0, note: `Gave back: ${r ? r.title : v.code}` });
+    if (!v.gifted) ledger(me.id).push({ id: newId(), at: Date.now(), kind: 'refund', ref: v.code, points: r ? r.cost : 0, note: `Gave back: ${r ? r.title : v.code}` });
     save();
     return send(res, 200, { ok: true, voucher: voucherJson(v), balance: balanceOf(me.id) });
   }
@@ -1097,19 +1196,19 @@ async function handle(req, res) {
     return serveFile(req, res, path.join(UPLOAD_DIR, m[1]));
   }
 
-  // Pretty routes -> static pages
-  if (req.method === 'GET') {
+  // Pretty routes -> static pages (HEAD too: some link-preview bots and uptime checks use it)
+  if (req.method === 'GET' || req.method === 'HEAD') {
     let rel = p === '/' ? '/index.html' : p;
     if (/^\/t\/[\w-]+$/.test(p)) rel = '/listen.html';
     if (/^\/d\/[\w-]+$/.test(p)) rel = '/dashboard.html';
     if (p === '/live') rel = '/live.html';
     if (p === '/studio') rel = '/studio.html';
-    if (p === '/check') rel = '/check.html';
     if (p === '/assistant') rel = '/assistant.html';
     if (/^\/c\/[\w-]+$/.test(p)) rel = '/concert.html';
     if (/^\/cd\/[\w-]+$/.test(p)) rel = '/concert-dashboard.html';
     if (p === '/login' || p === '/signup') rel = '/login.html';
     if (p === '/feed') rel = '/feed.html';
+    if (p === '/rewards') rel = '/rewards.html';
     if (/^\/a\/[\w-]+$/.test(p)) rel = '/artist.html';
     const file = path.normalize(path.join(PUBLIC_DIR, rel));
     if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }

@@ -98,3 +98,9 @@ Adds demo accounts, all with password `demo1234`: `artist@demo.hm` (owns the dem
 - Fan page: **Skip ⏭** in the top bar ends the version where the fan is (it counts as a drop-off there) and goes to the next one without rating. With no criteria, "Rate it" becomes "Next version" / "Continue to vote".
 - After the review: **← Back to my feed** for logged-in listeners, **← Back to HypeMap** (`/`) for everyone else.
 - `/api/feed` and `/api/artists/:id` previews have `mine`: `"reviewed"` (this account voted), `"started"` (pressed play, no vote yet) or `null`. Pages show **✓ Reviewed → See results** and **▶ Not finished → Finish**; a reviewed preview stays clickable after it expires, to see the results.
+
+## Genres and "Artists you might like"
+- `GET /api/genres` → `{ genres: [{key, label}], max: { artist: 3, listener: 5 } }`. Every user object has `genres` (keys). Set them with `PATCH /api/me { genres: [...] }`: known keys only, at most 3 for artists (Studio → Profile) and 5 for listeners (the "My genres" chips on `/feed`).
+- `GET /api/me/recommendations` (listeners): up to 6 artists they don't follow yet, each with `because` (the shared genres), `followers` and `previews`. Taste = the listener's own genres (weight 2) + the genres of the artists they follow (1 each). Artists that share the most come first, then the most followed ("Popular on HypeMap"). Logic and tests: `lib/genres.js`, `test/genres.test.js`.
+- `/feed` shows "Artists you might like" with Follow buttons. A new listener who follows nobody sees the genre picker open. Following a suggestion brings in the next one.
+- Demo artists get genres from `npm run seed:avatars`, which is also run on boot with `SEED_SHOWCASE=1`; it only fills artists that have none.

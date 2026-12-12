@@ -1,5 +1,8 @@
 // Public artist profile /a/:id with a Follow button and their previews. API: docs/accounts-spec.md
 (() => {
+  let GENRES = {};
+  const genreLabel = k => GENRES[k] || k;
+  const genresReady = fetch('/api/genres').then(r => r.json()).then(d => { GENRES = Object.fromEntries(d.genres.map(g => [g.key, g.label])); }).catch(() => {});
   const $ = id => document.getElementById(id);
   const { esc, api, toast } = HM;
   const artistId = decodeURIComponent(location.pathname.split('/').pop());
@@ -13,6 +16,7 @@
       $('profile').innerHTML = `<p class="eyebrow">Artist</p><h1>Artist not found</h1><p class="lead">The link may be wrong. <a href="/feed">Find artists</a></p>`;
       return;
     }
+    await genresReady;
     data = r.data; const a = data.artist, own = me && me.id === a.id;
     document.title = `${a.name} · HypeMap`;
     const btn = own ? `<a class="btn ghost" href="/studio">Edit in Studio</a>`
@@ -21,7 +25,8 @@
     $('profile').innerHTML = `
       <p class="eyebrow">Artist</p>
       <div class="phead">${HMAvatar.html(a, 'big')}
-        <div><h1>${esc(a.name)}</h1><span class="pstats" id="fcount">${count(data.followers)}</span></div></div>
+        <div><h1>${esc(a.name)}</h1><span class="pstats" id="fcount">${count(data.followers)}</span>
+          ${(a.genres || []).length ? `<span class="gtags">${a.genres.map(g => `<span class="gtag">${esc(genreLabel(g))}</span>`).join('')}</span>` : ''}</div></div>
       ${a.bio ? `<p class="pbio">${esc(a.bio)}</p>` : ''}
       <div class="pactions">${btn}<button type="button" class="ghost" id="shareBtn">Share</button></div>`;
     $('shareBtn').onclick = share;

@@ -84,6 +84,7 @@
 
   // ~60 particles, gone in about a second. Skipped when the user prefers reduced motion.
   function confetti() {
+    if (window.HMFx) return HMFx.confetti(); // the fuller confetti from fx.js (cannons, flutter)
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const c = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1);
     c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60';

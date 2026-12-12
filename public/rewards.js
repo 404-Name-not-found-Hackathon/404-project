@@ -122,15 +122,22 @@
       el('p', { class: 'rw-code' }, [ticket.code])
     ]);
     const card = el('article', { class: 'panel rw-ticket', 'data-status': String(ticket.status) });
-    const qrButton = el('button', { type: 'button', class: 'rw-qrbtn', 'aria-label': 'Show the QR code full screen' });
-    qrButton.appendChild(ui.qrImage(ticket, () => { qrButton.remove(); card.classList.add('rw-noqr'); }));
-    qrButton.addEventListener('click', () => ui.openTicket(ticket));
-    card.appendChild(qrButton);
+    // Tickets are a guest list now (#61: no door scanner), so the server sends no QR: say how to get in instead
+    const hasQr = !!ticket.qr;
+    if (hasQr) {
+      const qrButton = el('button', { type: 'button', class: 'rw-qrbtn', 'aria-label': 'Show the QR code full screen' });
+      qrButton.appendChild(ui.qrImage(ticket, () => { qrButton.remove(); card.classList.add('rw-noqr'); }));
+      qrButton.addEventListener('click', () => ui.openTicket(ticket));
+      card.appendChild(qrButton);
+    } else {
+      card.classList.add('rw-noqr');
+      if (valid) body.appendChild(el('p', { class: 'rw-guest' }, ['✓ You’re on the guest list. Say your name at the door.']));
+    }
 
     if (valid) {
-      const show = el('button', { type: 'button', class: 'rw-btn' }, ['Show at the door']);
+      const show = hasQr ? el('button', { type: 'button', class: 'rw-btn' }, ['Show at the door']) : null;
       const giveBack = el('button', { type: 'button', class: 'ghost rw-btn' }, ['Give back']);
-      show.addEventListener('click', () => ui.openTicket(ticket));
+      if (show) show.addEventListener('click', () => ui.openTicket(ticket));
       giveBack.addEventListener('click', () => {
         ui.confirmAction({
           text: 'Give back this ticket?',
@@ -148,7 +155,7 @@
           }, 'Ticket given back.');
         });
       });
-      body.appendChild(el('div', { class: 'rw-actions' }, [show, giveBack]));
+      body.appendChild(el('div', { class: 'rw-actions' }, [show, giveBack].filter(Boolean)));
     }
     card.appendChild(body);
     return card;

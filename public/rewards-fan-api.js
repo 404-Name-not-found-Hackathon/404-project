@@ -27,7 +27,7 @@
 
   // true:  the mock may stand in while the server has no rewards routes (see "Mock" above).
   // false: always the real server. This is the only line to change.
-  const USE_MOCK = true;
+  const USE_MOCK = false; // the server has the rewards routes (#42, #61): always the real API
   const DEV_HOST = /^(localhost$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\]$)/.test(location.hostname);
   const MOCK_ALLOWED = USE_MOCK && DEV_HOST;
 
@@ -331,7 +331,8 @@
       rewardId: v.rewardId || (full && full.id) || null,
       name: full ? full.name : (typeof v.reward === 'string' ? v.reward : 'Ticket'),
       meta: full ? full.meta : [],
-      qr: typeof v.qr === 'string' && v.qr.indexOf('/qr.svg?') === 0 ? v.qr : '/qr.svg?data=' + encodeURIComponent(location.origin + '/check?code=' + code),
+      // only a QR the server sends; tickets are a guest list since #61 (no /check door scanner), so usually none
+      qr: typeof v.qr === 'string' && v.qr.indexOf('/qr.svg?') === 0 ? v.qr : null,
       issuedAt: v.issuedAt || null
     };
   }

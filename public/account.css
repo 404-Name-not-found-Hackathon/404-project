@@ -100,3 +100,30 @@ html.modal-open { overflow: hidden; }
 /* a preview you already reviewed: green edge + tick, so it stands apart from the new ones */
 .pcard.reviewed { border-color: rgba(52, 211, 153, .35); background: linear-gradient(90deg, rgba(52, 211, 153, .07), transparent 55%), var(--panel); }
 .pcard.reviewed .go { color: #6ee7b7; }
+
+/* Fan tickets (feed.js) */
+.tickets { margin: 32px 0 8px; scroll-margin-top: 80px; }
+.ticket { display: flex; align-items: stretch; border-radius: 18px; overflow: hidden; border: 1px solid rgba(255, 209, 102, .3);
+  background: linear-gradient(135deg, rgba(255, 77, 109, .12), rgba(255, 209, 102, .08)) , var(--panel); }
+.tk-stub { display: grid; place-items: center; width: 64px; flex: none; font-size: 28px; border-right: 2px dashed rgba(255, 209, 102, .35); }
+.tk-main { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; min-width: 0; }
+.tk-main b { font-size: 17px; }
+.tk-main span, .tk-main small { color: var(--muted); font-size: 14px; }
+.tk-main em { font-style: normal; color: #6ee7b7; font-weight: 600; font-size: 14px; margin-top: 4px; }
+.tk-next { margin-top: 10px; }
+#me { scroll-margin-top: 80px; }
+/* Feed: artists you might like + genre picker */
+.recs { margin: 28px 0 8px; }
+.recs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.recs-head h2 { margin: 0; font-size: 22px; }
+.genre-pick { margin-bottom: 14px; }
+.genre-pick p { margin: 0 0 10px; }
+.gchips { display: flex; flex-wrap: wrap; gap: 8px; }
+.app .gchip.ghost { min-height: 44px; padding: 0 16px; border-radius: 99px; font-size: 15px; font-weight: 600; box-shadow: none; }
+.app .gchip.ghost[aria-pressed="true"] { background: var(--accent); color: #0b0b0f; border-color: var(--accent); font-weight: 800; }
+.arow .because { color: var(--muted); }
+.gtags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.gtag { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.gtag.hit { color: var(--accent); border-color: rgba(255, 209, 102, .45); background: rgba(255, 209, 102, .08); }
+.phead .gtags { margin-top: 8px; }
+.recs-head .small-btn { min-height: 44px; padding: 0 16px; font-size: 14px; }
