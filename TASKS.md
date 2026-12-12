@@ -2,11 +2,11 @@
 
 MVP-ul merge deja cap-coadă: artistul creează testul, fanii ascultă și apasă, dashboard-ul arată heatmap-ul. Mai jos e ce rămâne de făcut ca să câștigăm. Fiecare lucrează pe branch-ul lui și face PR-uri mici în `main`.
 
-Puneți numele voastre în loc de P1 / P2 / P3.
+Fiecare rol are un issue pe GitHub, cu checklist: #1 @duxv, #2 @CatalinMnd, #3 @xnabber.
 
 ---
 
-## P1: Backend, date și deploy · branch `backend`
+## P1 (@duxv, #1): Backend, date și deploy · branch `backend`
 Fișiere: `server.js`, `lib/aggregate.js`, `test/`
 
 - [ ] **Deploy din primele 2 ore** (Render / Railway / Fly.io) cu disc persistent pentru `data/`. Avem nevoie de un URL public ca să trimitem linkul la fani reali.
@@ -16,7 +16,7 @@ Fișiere: `server.js`, `lib/aggregate.js`, `test/`
 - [ ] Teste în plus pentru `aggregate.js` (cazuri: fără durată, un singur fan, tap-uri după final)
 - [ ] (opțional) SQLite în loc de `db.json` dacă rămâne timp. Nu e obligatoriu pentru demo.
 
-## P2: Experiența fanului (mobil) · branch `fan-ux`
+## P2 (@CatalinMnd, #2): Experiența fanului (mobil) · branch `fan-ux`
 Fișiere: `public/listen.*`, `public/index.html`, `public/create.js`, `public/style.css`
 
 - [ ] Testat pe **iPhone Safari + Android Chrome** (autoplay, tap-uri rapide, ecran blocat)
@@ -26,7 +26,7 @@ Fișiere: `public/listen.*`, `public/index.html`, `public/create.js`, `public/st
 - [ ] **Cod QR** pentru linkul fanilor, afișat pe dashboard. La demo, juriul scanează și participă live!
 - [ ] Pagina de creare: drag & drop pentru fișiere audio, progres la upload
 
-## P3: Dashboard, AI și pitch · branch `dashboard`
+## P3 (@xnabber, #3): Dashboard, AI și pitch · branch `dashboard`
 Fișiere: `public/dashboard.*`, `docs/`
 
 - [ ] **Insight-uri cu AI**: trimitem rezultatele (`/results`) la un LLM și primim 3 recomandări concrete în limbaj de producător („scurtează intro-ul cu 8 secunde, refrenul din B e hook-ul”)
