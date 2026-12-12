@@ -218,3 +218,18 @@ canvas.chart { width: 100%; height: 200px; display: block; cursor: pointer; }
 .pts-btn { justify-content: center; min-height: 48px; }
 .tk-claim { margin-top: 10px; width: 100%; justify-content: center; min-height: 52px; }
 @media (prefers-reduced-motion: reduce) { .pts-bar i { transition: none; } }
+
+/* === FX (fx.js): Watermelon-style effects, transform + opacity only, off with reduced motion === */
+.fx-r { opacity: 0; transform: translateY(16px) scale(.985); }
+.fx-r.fx-in { opacity: 1; transform: none;
+  transition: opacity 500ms var(--ease-out, ease-out) var(--fx-d, 0ms), transform 650ms var(--ease-out, ease-out) var(--fx-d, 0ms); }
+.fx-spot { position: relative; isolation: isolate; }
+.fx-spot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; z-index: 1;
+  transition: opacity 250ms ease-out;
+  background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, .075), rgba(255, 209, 102, .035) 40%, transparent 65%); }
+.fx-spot:hover::after { opacity: 1; }
+.fx-tilt { transition: transform 220ms var(--ease-out, ease-out); will-change: transform; }
+.fx-words .fx-w { display: inline-block; opacity: 0; transform: translateY(.45em) rotate(2deg); }
+.fx-words.fx-in .fx-w { opacity: 1; transform: none;
+  transition: opacity 450ms var(--ease-out, ease-out) calc(var(--i) * 65ms), transform 650ms var(--ease-pop, cubic-bezier(.2,1.6,.4,1)) calc(var(--i) * 65ms); }
+@media (prefers-reduced-motion: reduce) { .fx-r, .fx-words .fx-w { opacity: 1 !important; transform: none !important; } .fx-tilt { transform: none !important; } }

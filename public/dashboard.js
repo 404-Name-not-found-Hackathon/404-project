@@ -76,8 +76,15 @@ function connectLive() {
 }
 
 // ---------- render ----------
+let fxDone = false;
 function render() {
   const { test, versions } = data;
+  // Watermelon-style effects (fx.js), once: tiles and panels rise in; light follows the pointer on every card
+  if (!fxDone && window.HMFx) {
+    fxDone = true;
+    requestAnimationFrame(() => HMFx.reveal('#overview .stat, #overview .panel, #versions .panel', { stagger: 70 }));
+    HMFx.auto('#overview .stat', 'spotlight');
+  }
   $('title').textContent = `“${test.title}”`;
   $('sub').textContent = `${test.artist} · ${versions.length} versions`;
   countTo($('sFans'), data.sessions);
