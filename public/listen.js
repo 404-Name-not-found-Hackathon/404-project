@@ -99,6 +99,7 @@ async function followAndListen() {
 // Previews with an owner (docs/accounts-spec.md): ask the server first. It counts the listen and hands out
 // signed audio urls, or says the preview expired (410) / is for followers only (403).
 $('start').onclick = async () => {
+  if (window.HMMotion) HMMotion.glow.unlock(); // inside the tap, so the glow's audio context may start (iOS)
   if (test.owned) {
     $('start').disabled = true;
     let r;
@@ -193,8 +194,13 @@ function load(i) {
     if (i < order.length - 1) return load(i + 1);
     return showVote();
   }
-  $('step').textContent = `Blind test · ${i + 1} of ${order.length}`;
-  $('trackName').textContent = `Version ${i + 1}`;
+  const setTitle = () => {
+    $('step').textContent = `Blind test · ${i + 1} of ${order.length}`;
+    $('trackName').textContent = `Version ${i + 1}`;
+  };
+  // next version slides in (motion.js, #28); the first one just appears
+  if (i > 0 && window.HMMotion) HMMotion.slide(document.querySelector('#player .track'), 1, setTitle, { announce: `Version ${i + 1} of ${order.length}` });
+  else setTitle();
   [...$('dots').children].forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'on' : ''; });
   $('next').textContent = 'Rate it ⏭';
   $('dur').textContent = v.duration ? fmt(v.duration) : '–';
@@ -247,6 +253,8 @@ audio.addEventListener('error', async () => {
   } catch {}
   setTimeout(() => { refreshing = false; }, 5000);
 });
+// breathing glow behind the waveform while the music plays (motion.js, #28)
+if (window.HMMotion) HMMotion.glow.attach(audio, document.querySelector('#player .wave-wrap'));
 audio.onended = () => { reached[order[step]] = audio.duration; next(); };
 
 function updateCounts() {

@@ -63,9 +63,8 @@ a.pcard:active { transform: scale(.99); }
 .pbio { margin: 0 0 18px; color: var(--text); white-space: pre-line; }
 .pactions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 26px; }
 .pactions .follow { min-height: 48px; font-size: 16px; padding: 0 26px; }
-.skel { height: 74px; border-radius: 16px; background: linear-gradient(90deg, var(--panel) 25%, #1f1f29 50%, var(--panel) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite linear; }
-@keyframes shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+/* loading cards: the shape only; the shimmer is the shared one from style.css (#28) */
+.skel { height: 74px; border-radius: 16px; }
 @media (max-width: 420px) { .nav-links a, .nav-out { padding: 0 9px; font-size: 14px; } }
 
 /* Log in / sign up pop-up (auth-modal.js) */
