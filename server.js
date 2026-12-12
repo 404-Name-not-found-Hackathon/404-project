@@ -788,7 +788,8 @@ async function handle(req, res) {
   }
   // Local development only: the seed gives the demo fan points from earlier days (blocked in production and from outside)
   if (req.method === 'POST' && p === '/api/dev/points') {
-    if (process.env.NODE_ENV === 'production' || !isLoopback(clientIp(req))) return send(res, 404, { error: 'Not found' });
+    // SEED_SHOWCASE=1 lets the showcase seed (running inside this container) give fans points from earlier days
+    if ((process.env.NODE_ENV === 'production' && process.env.SEED_SHOWCASE !== '1') || !isLoopback(clientIp(req))) return send(res, 404, { error: 'Not found' });
     const b = await readJson(req);
     const u = Object.values(db.users).find(x => x.email === String(b.email || '').toLowerCase());
     if (!u || !Number.isInteger(b.points)) return send(res, 400, { error: 'email and points' });
@@ -866,4 +867,12 @@ http.createServer((req, res) => {
     if (!err.status) console.error(err);
     if (!res.headersSent) send(res, err.status || 500, { error: err.status ? err.message : 'Server error' });
   });
-}).listen(PORT, () => console.log(`HypeMap running on http://localhost:${PORT}`));
+}).listen(PORT, () => {
+  console.log(`HypeMap running on http://localhost:${PORT}`);
+  // SEED_SHOWCASE=1: fill the app with simulated artists and fans once (the script skips if they already exist)
+  if (process.env.SEED_SHOWCASE === '1') {
+    const child = require('child_process').spawn(process.execPath, [path.join(__dirname, 'scripts', 'seed-showcase.js')],
+      { env: { ...process.env, BASE_URL: `http://127.0.0.1:${PORT}` }, stdio: 'inherit' });
+    child.on('exit', code => console.log(`Showcase seed finished (exit ${code})`));
+  }
+});

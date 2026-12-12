@@ -26,6 +26,7 @@ Node 18+, no dependencies to install.
 ```bash
 npm start            # http://localhost:3000
 npm run seed         # in a second terminal: demo test with 3 tracks + 40 simulated fans
+npm run seed:showcase  # 5 artists, 160 fans, 8 previews, 2 concerts, tickets: the app as if in use
 npm test             # unit tests (aggregation + AI notes)
 ```
 
@@ -92,6 +93,8 @@ fly deploy
 ```
 
 Seed the deployed app for the demo: `BASE_URL=https://your-app.example npm run seed`.
+
+**Showcase data on the deploy:** set the variable `SEED_SHOWCASE=1` on the service (Railway → Variables) and redeploy. On start the server runs `scripts/seed-showcase.js` against itself once: 5 invented artists (`nora@demo.hm`, `kairo@demo.hm`, `mira@demo.hm`, `lanterns@demo.hm`, `ozon@demo.hm`), 160 listeners (`fan001@demo.hm` … `fan160@demo.hm`), all with password `demo1234`. It skips itself when the data is already there, so you can leave the variable on. Every artist, fan and review is simulated: present it as demo data.
 
 (Render's free plan has no persistent disk, so data disappears on every restart. Use it only with a paid disk.)
 
