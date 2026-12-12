@@ -26,7 +26,7 @@ async function boot() {
   $('profileLink').href = `/a/${me.id}`;
   $('hello').textContent = `${me.name}’s previews`;
   $('pName').value = me.name; $('pBio').value = me.bio || '';
-  showPhoto();
+  showPhoto(); showGenres();
   openProfileFromHash();
   show('app');
   document.dispatchEvent(new CustomEvent('hm:me', { detail: me }));
@@ -226,6 +226,15 @@ $('createForm').onsubmit = async e => {
 const CRIT_CHOICES = [['hook', '🪝 Hook'], ['vocals', '🎤 Vocals'], ['production', '🎛️ Production'], ['vibe', '✨ Vibe']];
 
 // ---------- profile ----------
+// genres: up to 3, they drive "Artists you might like" in fans' feeds
+async function showGenres() {
+  const r = await api('/api/genres'); if (!r.ok) return;
+  const max = r.data.max.artist;
+  $('pGenres').innerHTML = r.data.genres.map(g => `<label><input type="checkbox" value="${esc(g.key)}"${(me.genres || []).includes(g.key) ? ' checked' : ''}><span>${esc(g.label)}</span></label>`).join('');
+  $('pGenres').onchange = e => {
+    if (document.querySelectorAll('#pGenres input:checked').length > max) { e.target.checked = false; toast(`Up to ${max} genres`); }
+  };
+}
 // /studio#profile (the photo in the top nav) opens the Profile panel
 function openProfileFromHash() {
   if (location.hash !== '#profile') return;
@@ -248,7 +257,8 @@ $('pAvBtn').onclick = () => changePhoto(HMAvatar.choose);
 $('pAvDel').onclick = () => changePhoto(HMAvatar.remove);
 $('profileForm').onsubmit = async e => {
   e.preventDefault();
-  const r = await api('/api/me', { method: 'PATCH', body: JSON.stringify({ name: $('pName').value, bio: $('pBio').value }) });
+  const genres = [...document.querySelectorAll('#pGenres input:checked')].map(i => i.value);
+  const r = await api('/api/me', { method: 'PATCH', body: JSON.stringify({ name: $('pName').value, bio: $('pBio').value, genres }) });
   $('pMsg').textContent = r.ok ? 'Saved.' : (r.data.error || 'Could not save');
   if (r.ok) { me = r.data.user; $('hello').textContent = `${me.name}’s previews`; }
 };

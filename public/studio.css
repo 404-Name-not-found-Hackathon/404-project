@@ -98,3 +98,6 @@ textarea { resize: vertical; }
 .st-hint { margin: 8px 0 0; }
 .pv-crit { margin-top: 12px; }
 .pv-crit > label { display: block; margin-bottom: 6px; }
+
+/* genres in the profile panel */
+.st-genres { margin-top: 14px; }
