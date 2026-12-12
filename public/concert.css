@@ -1,5 +1,5 @@
 /* HypeMap Live: concert reviews (fan page, create page, dashboard) */
-.pill { background: var(--love); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .1em; padding: 3px 8px; border-radius: 6px; }
+.pill { background: var(--love); color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .1em; padding: 3px 8px; border-radius: 6px; }
 textarea { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: #0f0f14; color: var(--text);
   font: inherit; font-size: 16px; resize: vertical; }
 .code-input { font-size: 34px !important; letter-spacing: .5em; text-align: center; font-weight: 800; padding: 14px !important; }
@@ -22,7 +22,7 @@ a.btn.cta { justify-content: center; }
 .faces button { flex-direction: column; gap: 0; padding: 6px 0; height: 56px; justify-content: center; border-radius: 14px;
   background: #0f0f14; color: var(--text); border: 1px solid var(--line); }
 .faces button span { font-size: 24px; line-height: 1.1; filter: grayscale(.8); transition: filter .15s, transform .15s; }
-.faces button small { font-size: 11px; color: var(--muted); }
+.faces button small { font-size: 13px; color: var(--muted); }
 .faces button.sel { background: rgba(255, 209, 102, .14); border-color: var(--accent); }
 .faces button.sel span { filter: none; transform: scale(1.2); }
 .song .tags { margin-top: 10px; }
@@ -35,7 +35,7 @@ a.btn.cta { justify-content: center; }
 .setrow:first-of-type { border-top: 0; }
 .setrow .num { width: 26px; height: 26px; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-size: 13px; font-weight: 800; }
 .setrow .head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.verdict { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
+.verdict { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
 .verdict.highlight { background: rgba(255, 209, 102, .18); color: var(--accent); }
 .verdict.rework { background: rgba(77, 171, 255, .16); color: var(--drop); }
 .verdict.keep { background: rgba(255, 255, 255, .06); color: var(--muted); }
@@ -53,3 +53,20 @@ a.btn.cta { justify-content: center; }
 .stage-qr img { width: 180px; height: 180px; background: #fff; border-radius: 12px; padding: 8px; }
 .stage-qr .code { color: var(--text); font-size: 34px; }
 .help { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+
+/* show code feedback (#30): right = green + one bounce, wrong = short shake */
+.code-input { transition: border-color var(--t-fast, 150ms), color var(--t-fast, 150ms); }
+.code-input.ok { border-color: #3ddc97 !important; color: #3ddc97; animation: codeBounce var(--t-med, 300ms) var(--ease-pop, cubic-bezier(.2,1.6,.4,1)); }
+.code-input.bad { border-color: var(--love) !important; animation: codeShake 300ms ease-out; }
+@keyframes codeBounce { 0% { transform: scale(1); } 50% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes codeShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .code-input.ok, .code-input.bad { animation: none; } }
+
+/* rewards call to action (#38) */
+.cd-rewards { display: flex; gap: 18px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  background: linear-gradient(160deg, rgba(255, 209, 102, .10), transparent 60%), var(--panel); }
+.cd-rewards > div { flex: 1 1 320px; }
+.cd-rewards .eyebrow { color: var(--accent); font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; margin: 0 0 8px; }
+.cd-rewards h2 { margin-bottom: 6px; }
+.cd-rewards p { margin: 0 0 4px; }
+.cd-rewards .btn { min-height: 48px; background: linear-gradient(135deg, var(--love), #ff8a5c); color: #fff; }

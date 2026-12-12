@@ -5,7 +5,7 @@ const testId = location.pathname.split('/').pop();
 const audio = $('audio');
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-let test, order = [], step = 0, favorite = null;
+let test, order = [], step = 0;
 const events = [], reached = {}, ratings = {}, notes = [];
 const CRITERIA = [
   { key: 'hook', label: 'Hook', emoji: '🪝', hint: 'Does it stick in your head?' },
@@ -48,8 +48,8 @@ function showAlreadyDone() {
 }
 
 // ---------- load test ----------
-fetch(`/api/tests/${testId}`).then(r => r.json()).then(t => {
-  if (t.error) { $('hTitle').textContent = 'This test does not exist.'; $('hSub').textContent = 'Check the link you got from the artist.'; return; }
+fetch(`/api/tests/${testId}${fanId ? `?fan=${encodeURIComponent(fanId)}` : ""}`).then(r => r.json()).then(t => {
+  if (t.error) return showState('missing');
   test = t;
   let done = t.alreadyVoted;
   try { done = done || localStorage.getItem(doneKey) === '1'; } catch {}
@@ -62,19 +62,42 @@ fetch(`/api/tests/${testId}`).then(r => r.json()).then(t => {
   // blind + random order so position doesn't bias results
   order = t.versions.map(v => v.idx).sort(() => Math.random() - 0.5);
   $('dots').innerHTML = order.map(() => '<i></i>').join('');
-  if (t.owned && t.listensLeft != null) $('social').textContent = t.expired ? '⏳ This preview has expired' : `⏳ Only ${t.listensLeft} ${t.listensLeft === 1 ? 'listen' : 'listens'} left before it locks`;
-  if (t.owned && t.expired) { return showLocked('This preview has expired', 'The artist only let the first fans hear it. Follow them on HypeMap so you are early next time.'); }
+  if (t.owned && t.listensLeft != null && !t.expired) $('social').textContent = `⏳ Only ${t.listensLeft} ${t.listensLeft === 1 ? 'listen' : 'listens'} left before it locks`;
+  if (t.canListen === false) return showState(t.reason);
   $('start').disabled = false;
-}).catch(() => { $('hTitle').textContent = 'No connection'; $('hSub').textContent = 'Check your internet and reload the page.'; });
+}).catch(() => showState('offline'));
+
+// One clear screen per situation: a title, one sentence, one action. The "how it works" cards are hidden.
+function showState(reason, msg) {
+  const artist = test ? test.artist : 'The artist';
+  const next = encodeURIComponent(location.pathname);
+  const S = {
+    missing: ['This link doesn’t work', 'Check the link you got from the artist. It may be missing a few characters.', 'Go to HypeMap', () => (location.href = '/')],
+    offline: ['No connection', 'Check your internet, then try again.', 'Try again', () => location.reload()],
+    'not-ready': ['Almost ready', `${artist} is still uploading this preview. Try again in a few minutes.`, 'Try again', () => location.reload()],
+    login: ['Followers only', `${artist} shares this preview with followers. Log in and follow to listen.`, 'Log in to listen', () => (location.href = `/login?next=${next}`)],
+    'not-following': ['Followers only', `Follow ${artist} to listen. It takes one tap.`, `Follow ${artist} and listen`, followAndListen],
+    expired: ['This preview has expired', `${artist} only let the first fans hear it. Follow them so you’re early next time.`,
+      test && test.artistId ? `Follow ${artist}` : 'Go to HypeMap', () => (location.href = test && test.artistId ? `/a/${test.artistId}` : '/')],
+  };
+  const [title, text, label, action] = S[reason] || S.missing;
+  document.body.classList.add('state');
+  $('hTitle').textContent = title; $('hSub').textContent = msg || text;
+  $('start').textContent = label; $('start').disabled = false; $('start').onclick = action;
+}
+async function followAndListen() {
+  $('start').disabled = true;
+  try {
+    const r = await fetch(`/api/artists/${encodeURIComponent(test.artistId)}/follow`, { method: 'POST', credentials: 'same-origin' });
+    if (r.ok) return location.reload();
+    const e = await r.json().catch(() => ({}));
+    $('hSub').textContent = e.error || 'Could not follow. Try again.';
+  } catch { $('hSub').textContent = 'No connection. Try again.'; }
+  $('start').disabled = false;
+}
 
 // Previews with an owner (docs/accounts-spec.md): ask the server first. It counts the listen and hands out
 // signed audio urls, or says the preview expired (410) / is for followers only (403).
-function showLocked(title, text, login) {
-  $('hTitle').textContent = title; $('hSub').textContent = text;
-  $('start').textContent = login ? 'Log in' : 'Locked';
-  $('start').disabled = !login;
-  $('start').onclick = login ? () => { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; } : null;
-}
 $('start').onclick = async () => {
   if (test.owned) {
     $('start').disabled = true;
@@ -82,8 +105,9 @@ $('start').onclick = async () => {
     try { r = await fetch(`/api/tests/${testId}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fanId }) }); } catch { r = null; }
     const res = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok) {
-      if (r && r.status === 410) return showLocked('This preview has expired', res.error || '');
-      if (r && r.status === 403) return showLocked('Followers only', res.error || '', res.reason === 'login');
+      if (r && r.status === 410) return showState('expired');
+      if (r && r.status === 403) return showState(res.reason === 'login' ? 'login' : 'not-following');
+      if (r && r.status === 409 && res.notReady) return showState('not-ready');
       $('hSub').textContent = 'No connection. Check your internet and try again.'; $('start').disabled = false; return;
     }
     res.audio.forEach((u, i) => { if (test.versions[i]) test.versions[i].audioUrl = u; });
@@ -164,6 +188,11 @@ function roundRect(g, x, y, w, h, r) {
 function load(i) {
   step = i;
   const v = test.versions[order[i]];
+  if (!v.audioUrl) {                       // a version with no audio can't be heard: skip it, never set src = null
+    reached[order[i]] = 0;
+    if (i < order.length - 1) return load(i + 1);
+    return showVote();
+  }
   $('step').textContent = `Blind test · ${i + 1} of ${order.length}`;
   $('trackName').textContent = `Version ${i + 1}`;
   [...$('dots').children].forEach((d, k) => { d.className = k < i ? 'done' : k === i ? 'on' : ''; });
@@ -198,6 +227,26 @@ audio.onplay = () => {
   if (!coachShown && step === 0) { coachShown = true; $('coach').classList.remove('hidden'); setTimeout(() => $('coach').classList.add('hidden'), 4500); }
 };
 audio.onpause = () => setPaused(true);
+// Signed audio links expire after ~2 h. If a fan comes back to a paused tab, ask /start again
+// (it hands fresh links to anyone who already started) and resume where they were.
+let refreshing = false;
+audio.addEventListener('error', async () => {
+  if (!test || !test.owned || refreshing || $('player').classList.contains('hidden')) return;
+  refreshing = true;
+  const at = audio.currentTime, i = step;
+  try {
+    const r = await fetch(`/api/tests/${testId}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fanId }) });
+    if (r.ok) {
+      const res = await r.json();
+      res.audio.forEach((u, k) => { if (test.versions[k]) test.versions[k].audioUrl = u; });
+      if (step === i) {
+        audio.src = test.versions[order[i]].audioUrl;
+        audio.addEventListener('loadedmetadata', () => { audio.currentTime = at; play(); }, { once: true });
+      }
+    }
+  } catch {}
+  setTimeout(() => { refreshing = false; }, 5000);
+});
 audio.onended = () => { reached[order[step]] = audio.duration; next(); };
 
 function updateCounts() {
@@ -320,32 +369,76 @@ $('noteSave').onclick = () => {
   burst(r.left + r.width / 2, r.top, ['📌', '💬'], 4);
 };
 
+// ---------- ranking (#22): every version in order, best first ----------
+// Starts from the fan's own signals (their ratings, then love minus drop taps), so often they just confirm.
+let ranking = [];
+function score(v) {
+  const r = ratings[v], avg = r ? Object.values(r).reduce((a, b) => a + b, 0) / Object.values(r).length : 0;
+  const taps = events.filter(e => e.v === v && e.type === 'love').length - events.filter(e => e.v === v && e.type === 'drop').length;
+  return avg * 10 + taps + (reached[v] || 0) / 1000;
+}
 function showVote() {
   show('vote');
-  $('question').textContent = test.question;
-  $('choices').innerHTML = order.map((v, i) => {
-    const love = events.filter(e => e.v === v && e.type === 'love').length, drop = events.filter(e => e.v === v && e.type === 'drop').length;
-    const heard = reached[v] ? fmt(reached[v]) : '0:00';
-    const r = ratings[v], avg = r ? (Object.values(r).reduce((a, b) => a + b, 0) / Object.values(r).length).toFixed(1) : null;
-    return `<button data-v="${v}"><span><b>Version ${i + 1}</b><span class="meta">${avg ? `⭐ ${avg} · ` : ''}🔥 ${love} · 💤 ${drop} · heard ${heard}</span></span><span class="check"></span></button>`;
-  }).join('');
+  const two = order.length === 2;
+  $('question').textContent = two ? 'Which one should come out?' : test.question || 'Which version should come out?';
+  $('rankHint').textContent = two ? 'Your favourite on top. Tap ▲ ▼ to swap.' : 'Put them in order: your favourite on top. Use ▲ ▼ or drag.';
+  ranking = [...order].sort((a, b) => score(b) - score(a));
+  renderRanking();
 }
-$('next').onclick = next;
-
+const PLACES = ['1st', '2nd', '3rd'];
+function renderRanking(moved) {
+  const list = $('choices');
+  const before = new Map([...list.children].map(li => [li.dataset.v, li.getBoundingClientRect().top]));   // FLIP: First
+  list.innerHTML = ranking.map((v, pos) => {
+    const heardAs = `Version ${order.indexOf(v) + 1}`;
+    const love = events.filter(e => e.v === v && e.type === 'love').length, drop = events.filter(e => e.v === v && e.type === 'drop').length;
+    const r = ratings[v], avg = r ? (Object.values(r).reduce((a, b) => a + b, 0) / Object.values(r).length).toFixed(1) : null;
+    return `<li class="ritem${pos === 0 ? ' top' : ''}${String(v) === String(moved) ? ' moved' : ''}" data-v="${v}" draggable="true">
+      <span class="rplace" aria-hidden="true">${PLACES[pos]}</span>
+      <span class="rname"><b>${heardAs}</b><span class="meta">${avg ? `⭐ ${avg} · ` : ''}🔥 ${love} · 💤 ${drop}</span></span>
+      <span class="rmove">
+        <button type="button" class="rbtn" data-dir="-1" ${pos === 0 ? 'disabled' : ''} aria-label="Move ${heardAs} up">▲</button>
+        <button type="button" class="rbtn" data-dir="1" ${pos === ranking.length - 1 ? 'disabled' : ''} aria-label="Move ${heardAs} down">▼</button>
+      </span></li>`;
+  }).join('');
+  if (!reduced()) for (const li of list.children) {                                                      // FLIP: Last, Invert, Play
+    const old = before.get(li.dataset.v); if (old == null) continue;
+    const dy = old - li.getBoundingClientRect().top; if (!dy) continue;
+    li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  $('submit').textContent = `Send my ranking`;
+}
+function move(v, dir) {
+  const i = ranking.indexOf(v), j = i + dir;
+  if (j < 0 || j >= ranking.length) return;
+  [ranking[i], ranking[j]] = [ranking[j], ranking[i]];
+  renderRanking(v);
+  const btn = $('choices').querySelector(`[data-v="${v}"] [data-dir="${dir}"]`) || $('choices').querySelector(`[data-v="${v}"] .rbtn:not([disabled])`);
+  if (btn) btn.focus();
+  if (navigator.vibrate) navigator.vibrate(8);
+}
 $('choices').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  favorite = +b.dataset.v;
-  [...$('choices').children].forEach(c => { c.classList.toggle('sel', c === b); c.querySelector('.check').textContent = c === b ? '✓' : ''; });
-  $('submit').disabled = false; $('submit').textContent = 'Send my feedback';
-  if (navigator.vibrate) navigator.vibrate(10);
+  const b = e.target.closest('.rbtn'); if (!b || b.disabled) return;
+  move(+b.closest('.ritem').dataset.v, +b.dataset.dir);
 };
+// drag to reorder (mouse / desktop); phones use the arrows, which are easier with a thumb
+let dragV = null;
+$('choices').addEventListener('dragstart', e => { const li = e.target.closest('.ritem'); if (!li) return; dragV = +li.dataset.v; li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+$('choices').addEventListener('dragend', () => { dragV = null; $('choices').querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); });
+$('choices').addEventListener('dragover', e => {
+  if (dragV == null) return; e.preventDefault();
+  const li = e.target.closest('.ritem'); if (!li || +li.dataset.v === dragV) return;
+  const to = ranking.indexOf(+li.dataset.v), from = ranking.indexOf(dragV);
+  ranking.splice(from, 1); ranking.splice(to, 0, dragV); renderRanking(dragV);
+});
+$('next').onclick = next;
 
 $('submit').onclick = async () => {
   $('submit').disabled = true; $('submit').textContent = 'Sending…'; $('msg').textContent = '';
   let r;
   try {
     r = await fetch(`/api/tests/${testId}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ events, reached, favorite, fanId, ratings, notes }) });
+      body: JSON.stringify({ events, reached, ranking, favorite: ranking[0], fanId, ratings, notes }) });
   } catch { r = null; }
   if (r && r.status === 409) { try { localStorage.setItem(doneKey, '1'); } catch {} return showAlreadyDone(); }
   if (!r || !r.ok) { $('msg').textContent = 'Could not send. Check your connection and try again.'; $('submit').disabled = false; $('submit').textContent = 'Try again'; return; }
@@ -358,37 +451,114 @@ $('submit').onclick = async () => {
   }
   const W = innerWidth;
   for (let k = 0; k < 5; k++) setTimeout(() => burst(W * (0.15 + 0.7 * Math.random()), innerHeight * 0.75, ['🔥', '✨', '🎶', '❤️'], 6), k * 180);
-  showReveal();
+  showReveal(true);
 };
 
-// ---------- after voting: which version was which, how everyone voted, listener type ----------
-async function showReveal() {
+// ---------- after voting: the reveal ----------
+// Cards flip from "Version 2" to the artist's name for it, the fan's order sits next to the crowd's,
+// confetti if the fan's #1 is the crowd's #1, then the listener type pops in. Motion: transform/opacity only.
+const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let shareBlob = null, reveal = null;
+
+async function showReveal(fresh = false) {
   let r;
   try { r = await (await fetch(`/api/tests/${testId}/reveal?fan=${encodeURIComponent(fanId || '')}`)).json(); } catch { return; }
   if (!r || r.error) return;
-  const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const pos = v => { const i = order.indexOf(v); return i >= 0 ? `Version ${i + 1}` : ''; };
+  reveal = r;
+  const name = v => (r.versions[v] || {}).label || `Version ${v + 1}`;
+  const heardAs = v => { const i = order.indexOf(v); return i >= 0 ? `Version ${i + 1}` : `Version ${v + 1}`; };
+  if (r.fanNumber && $('rank').classList.contains('hidden')) {
+    $('rank').innerHTML = `You're fan <b>#${r.fanNumber}</b> to hear this track`; $('rank').classList.remove('hidden');
+  }
+
+  // 1. flip cards, in the order the fan heard them
+  const heard = order.length ? order : r.versions.map(v => v.idx);
+  $('flips').innerHTML = heard.map((v, i) => {
+    const x = r.versions[v];
+    const meta = `${Math.round(x.share * 100)}% picked it${x.avgRank != null ? ` · avg. place ${x.avgRank}` : ''}`;
+    return `<div class="flip ${v === r.myPick ? 'mine' : ''}" style="--i:${i}">
+      <div class="flip-inner">
+        <div class="face front"><span class="muted small">You heard</span><b>${esc(heardAs(v))}</b></div>
+        <div class="face back"><span class="muted small">${esc(heardAs(v))} was</span><b>${esc(x.label)}</b><span class="small">${meta}</span></div>
+      </div></div>`;
+  }).join('');
+
+  // 2. your order vs everyone, with lines between the same version
+  const mine = r.myRanking || [], crowd = r.crowdRanking || [];
+  $('ordersTitle').textContent = mine.length > 1 ? 'Your order vs everyone' : 'Your pick vs everyone';
+  $('orders').innerHTML = `
+    <div class="ocol"><p class="eyebrow">You</p>${mine.map((v, i) => `<div class="oitem" data-v="${v}"><span class="place">${i + 1}</span><span>${esc(name(v))}</span></div>`).join('')}</div>
+    <svg class="olines" aria-hidden="true"></svg>
+    <div class="ocol"><p class="eyebrow">Everyone</p>${crowd.map((v, i) => `<div class="oitem" data-v="${v}"><span class="place">${i + 1}</span><span>${esc(name(v))}</span></div>`).join('')}</div>`;
+  $('revealNote').textContent = `${r.total} ${r.total === 1 ? 'fan has' : 'fans have'} voted so far. The names are the artist's working titles.`
+    + (r.agree != null ? ` ${Math.round(r.agree * 100)}% picked the same #1 as you.` : '');
+
+  // 3. called it?
+  const called = mine.length && crowd.length && mine[0] === crowd[0];
+  $('callout').innerHTML = called ? '🎯 You called it' : '🦄 Unique taste';
+  $('callout').className = `callout ${called ? 'hit' : 'unique'}`;
+
+  // 4. listener type, last
   if (r.badge) {
     $('thanksEmoji').textContent = r.badge.emoji;
     $('badgeCard').innerHTML = `<p class="eyebrow">Your listener type</p><h2>${r.badge.emoji} ${esc(r.badge.name)}</h2><p class="muted">${esc(r.badge.text)}</p>
       ${r.traits && r.traits.length ? `<div class="traits">${r.traits.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}`;
   } else $('badgeCard').classList.add('hidden');
-  const max = Math.max(...r.versions.map(v => v.share), 0.0001);
-  $('revealBars').innerHTML = [...r.versions].sort((a, b) => b.share - a.share).map(v => `
-    <div class="rbar ${v.idx === r.myPick ? 'mine' : ''}">
-      <div class="rbar-top"><span><b>${esc(v.label)}</b> <span class="muted small">${pos(v.idx)}${v.idx === r.myPick ? ' · your pick' : ''}</span></span><b>${Math.round(v.share * 100)}%</b></div>
-      <div class="rbar-track"><div style="width:${Math.max(3, 100 * v.share / max)}%"></div></div>
-    </div>`).join('');
-  $('revealNote').textContent = `${r.total} ${r.total === 1 ? 'fan has' : 'fans have'} voted so far. The names are the artist's working titles.`
-    + (r.agree != null ? ` ${Math.round(r.agree * 100)}% of fans agree with you.` : '');
+
   $('reveal').classList.remove('hidden');
+  requestAnimationFrame(() => {
+    drawLines();
+    const step = reduced() ? 0 : 150, flipDone = reduced() ? 0 : 500 + step * (heard.length - 1);
+    [...$('flips').children].forEach((f, i) => setTimeout(() => f.classList.add('on'), (reduced() ? 0 : 250) + i * step));
+    setTimeout(() => {
+      $('orders').classList.add('on');
+      $('callout').classList.add('on');
+      if (called && fresh) { HMShare.confetti(); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); }
+    }, flipDone + (reduced() ? 0 : 250));
+    setTimeout(() => $('badgeCard').classList.add('on'), flipDone + (reduced() ? 0 : 650));
+  });
+  prepareShareCard();
+}
+
+function drawLines() {
+  const box = $('orders'), svg = box && box.querySelector('.olines');
+  if (!svg) return;
+  const b = box.getBoundingClientRect(), s = svg.getBoundingClientRect();
+  svg.setAttribute('viewBox', `0 0 ${s.width} ${b.height}`);
+  svg.style.height = `${b.height}px`;
+  const cols = box.querySelectorAll('.ocol'), left = cols[0].querySelectorAll('.oitem'), right = cols[1].querySelectorAll('.oitem');
+  let html = '';
+  left.forEach((el, i) => {
+    const twin = [...right].find(x => x.dataset.v === el.dataset.v); if (!twin) return;
+    const y1 = el.getBoundingClientRect().top + el.offsetHeight / 2 - b.top, y2 = twin.getBoundingClientRect().top + twin.offsetHeight / 2 - b.top;
+    const same = [...right].indexOf(twin) === i;
+    html += `<path d="M0 ${y1} C ${s.width / 2} ${y1}, ${s.width / 2} ${y2}, ${s.width} ${y2}" class="${same ? 'same' : ''}"/>`;
+  });
+  svg.innerHTML = html;
+}
+addEventListener('resize', () => { if (reveal) drawLines(); });
+
+// The story card is drawn as soon as the reveal is shown, so the share tap opens the share sheet at once.
+async function prepareShareCard() {
+  if (!test || !window.HMShare) return;
+  const r = reveal || {}, top = r.myPick != null && r.versions && r.versions[r.myPick];
+  try {
+    shareBlob = await HMShare.make({
+      kicker: 'I heard it before release', title: test.title, sub: `by ${test.artist}`,
+      note: r.fanNumber ? `fan #${r.fanNumber}` : '',
+      stats: [top && ['My #1', top.label], r.badge && ['Listener type', `${r.badge.emoji} ${r.badge.name}`]].filter(Boolean),
+      url: location.origin + location.pathname,
+    });
+  } catch { shareBlob = null; }
+  $('share').textContent = shareBlob ? 'Share my story card' : 'Share with a friend';
 }
 
 // ---------- share ----------
 $('share').onclick = async () => {
   const url = location.origin + location.pathname;
-  const text = test ? `${test.artist} has an unreleased track and needs fans to pick the final version. Takes 2 min:` : 'Help pick the final version of an unreleased track:';
-  if (navigator.share) { try { await navigator.share({ title: 'HypeMap', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(`${text} ${url}`); $('share').textContent = 'Link copied ✓'; }
-  catch { prompt('Copy this link:', url); }
+  const text = test ? `I heard ${test.title} by ${test.artist} before release. Help pick the final version:` : 'Help pick the final version of an unreleased track:';
+  const how = await HMShare.share(shareBlob, { title: 'HypeMap', text, url, filename: 'hypemap-story.png' });
+  if (how === 'downloaded') $('share').textContent = 'Story card saved ✓';
+  if (how === 'copied') $('share').textContent = 'Link copied ✓';
 };

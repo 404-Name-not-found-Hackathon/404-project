@@ -1,0 +1,52 @@
+# Who gets asked to review a PR automatically, by area.
+# Reviews are requested, not required: anyone can still merge once CI is green.
+# Areas follow TASKS.md: P1 backend + deploy, P2 fan pages + design, P3 dashboard + studio.
+
+# Default: anything not listed below
+*                       @xnabber
+
+# P1 backend, data, deploy (duxv)
+/server.js              @duxv
+/lib/                   @duxv
+/scripts/               @duxv
+/test/                  @duxv
+/Dockerfile             @duxv
+/fly.toml               @duxv
+/.dockerignore          @duxv
+/package.json           @duxv
+/docs/*-spec.md         @duxv @xnabber
+
+# P2 fan side and design (CatalinMnd)
+/public/index.html      @CatalinMnd
+/public/landing.css     @CatalinMnd
+/public/listen.*        @CatalinMnd
+/public/fan.css         @CatalinMnd
+/public/feed.*          @CatalinMnd
+/public/artist.*        @CatalinMnd
+/public/login.html      @CatalinMnd
+/public/auth.js         @CatalinMnd
+/public/account.css     @CatalinMnd
+/public/nav.js          @CatalinMnd
+/public/style.css       @CatalinMnd
+/public/concert.*       @CatalinMnd
+/public/live.html       @CatalinMnd
+/public/logo.svg        @CatalinMnd
+/public/og.png          @CatalinMnd
+
+# P3 dashboard, studio, rewards, pitch (xnabber)
+/public/dashboard.*     @xnabber
+/public/dash.css        @xnabber
+/public/stats.*         @xnabber
+/public/present.js      @xnabber
+/public/share*.js       @xnabber
+/public/studio*         @xnabber
+/public/app.css         @xnabber
+/public/create.js       @xnabber
+/public/concert-dashboard.* @xnabber
+/public/rewards-api.js  @xnabber
+/public/check.*         @xnabber
+
+# Repo setup and team rules
+/.github/               @xnabber
+/CLAUDE.md              @xnabber
+/CONTRIBUTING.md        @xnabber

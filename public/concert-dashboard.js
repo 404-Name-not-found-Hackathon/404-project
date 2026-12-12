@@ -26,6 +26,9 @@ async function refresh() {
   if (!qrSet) { qrSet = true; $('qr').src = `/qr.svg?data=${encodeURIComponent(`${location.origin}/c/${c.id}?code=${c.code}`)}`; }
 
   $('sReviews').textContent = d.reviews;
+  $('offerLink').href = `/studio?offer=${encodeURIComponent(c.id)}#rewards`;
+  $('fromAccounts').textContent = typeof d.reviewsFromAccounts === 'number' && d.reviews
+    ? `${d.reviewsFromAccounts} of ${d.reviews} reviews came from fans with an account, who can earn points.` : '';
   $('sFav').textContent = d.ranked.length ? d.songs[d.ranked[0]].title : '–';
   const crit = d.criteria.filter(x => x.n);
   $('sShow').textContent = crit.length ? `${(crit.reduce((a, x) => a + x.mean, 0) / crit.length).toFixed(1)} / 5` : '–';

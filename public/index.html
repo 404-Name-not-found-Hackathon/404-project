@@ -1,89 +1,123 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>HypeMap — test your track before release</title>
+<meta charset="utf-8"><meta name="theme-color" content="#0b0b0f"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HypeMap — hear it before anyone else</title>
+<meta property="og:title" content="__OG_TITLE__">
+<meta property="og:description" content="__OG_DESC__">
+<meta property="og:image" content="__ORIGIN__/assets/og-image.png">
+<meta property="og:image:alt" content="HypeMap logo above the line: Know where fans fall in love with your track.">
+<meta property="og:site_name" content="HypeMap">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:url" content="__OG_URL__">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="__OG_DESC__">
 <link rel="stylesheet" href="/style.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
-<!-- BRAND: head (start) - description, theme colour, icons, link preview.
-     The base-URL placeholder in three tags below is filled in by apply-brand.js when it is given the public https address. -->
-<meta name="description" content="Upload versions of your track. Fans tap as they listen. See the heatmap before you release.">
-<meta name="theme-color" content="#0b0b0f">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/account.css">
+<link rel="stylesheet" href="/landing.css">
+<link rel="stylesheet" href="/dropzone.css">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="HypeMap">
-<meta property="og:title" content="HypeMap: find the part of your track fans love">
-<meta property="og:description" content="Upload versions of your track. Fans tap as they listen. See the heatmap before you release.">
-<meta property="og:url" content="https://404-project-production.up.railway.app/">
-<meta property="og:image" content="https://404-project-production.up.railway.app/assets/og-image.png">
-<meta property="og:image:type" content="image/png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="HypeMap logo above the line: Know where fans fall in love with your track.">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="HypeMap: find the part of your track fans love">
-<meta name="twitter:description" content="Upload versions of your track. Fans tap as they listen. See the heatmap before you release.">
-<meta name="twitter:image" content="https://404-project-production.up.railway.app/assets/og-image.png">
-<!-- BRAND: head (end) -->
 </head>
-<body>
-<div class="wrap narrow">
-  <header class="brand"><span class="dot"></span>HYPEMAP</header>
-  <h1>Know where fans fall in love, and where they drop off.</h1>
-  <p class="lead">Upload 2–3 versions of an unreleased track. Fans listen blind and tap as they listen. You get a second-by-second attention map.</p>
+<body class="app">
+<div class="wrap">
+  <header class="topnav" id="topnav"></header>
 
-  <p class="small" style="margin:-12px 0 20px"><a href="/live">🎤 Just played a show? Get song-by-song reviews from the crowd with HypeMap Live →</a></p>
-  <form id="create" class="panel">
-    <div class="row">
-      <div><label for="artist">Artist name</label><input id="artist" type="text" required maxlength="120"></div>
-      <div><label for="title">Track title</label><input id="title" type="text" required maxlength="120"></div>
+  <section class="hero">
+    <h1>Unreleased music, <span class="hl">heard first.</span></h1>
+    <p class="lead">HypeMap connects artists with the fans who care most, before a song comes out.</p>
+  </section>
+
+  <section class="roles-pick" id="rolesPick" aria-label="Choose how you use HypeMap">
+    <article class="role-card artist">
+      <span class="role-em" aria-hidden="true">🎤</span>
+      <p class="role-tag">For artists</p>
+      <h2>Are you an artist?</h2>
+      <p class="role-q">Want to understand your fans better?</p>
+      <ul class="role-list">
+        <li>Let fans hear 2–3 versions of an unreleased song</li>
+        <li>See the exact second they fall in love, or drop off</li>
+        <li>Release the version they actually want</li>
+      </ul>
+      <a class="btn role-go" href="/signup?role=artist">Sign up as an artist</a>
+    </article>
+    <article class="role-card fan">
+      <span class="role-em" aria-hidden="true">🎧</span>
+      <p class="role-tag">For fans</p>
+      <h2>Are you a fan?</h2>
+      <p class="role-q">Want to hear new songs from your favourite artists before anyone else?</p>
+      <ul class="role-list">
+        <li>Listen to unreleased tracks, before the release</li>
+        <li>Vote for the version that should come out</li>
+        <li>Earn points for your reviews, and free concert tickets</li>
+      </ul>
+      <a class="btn role-go" href="/signup?role=listener">Sign up as a fan</a>
+    </article>
+  </section>
+  <p class="have-account" id="haveAccount">Already have an account? <a class="btn ghost small-btn" href="/login">Log in</a></p>
+
+  <section class="welcome-back hidden" id="welcomeBack" aria-live="polite">
+    <p class="eyebrow">Welcome back</p>
+    <h2 id="wbTitle">Hi!</h2>
+    <p class="muted" id="wbText"></p>
+    <a class="btn role-go" id="wbGo" href="/feed">Open</a>
+  </section>
+
+  <section class="how" aria-labelledby="howTitle">
+    <h2 id="howTitle">How it works</h2>
+    <ol class="steps3">
+      <li><span class="n">1</span><b>Upload versions</b><span>Different mixes, intros or choruses. Choose who can hear them and for how many listens.</span></li>
+      <li><span class="n">2</span><b>Fans react, blind</b><span>Random order, no names. They tap 🔥 or 💤, pin comments to a second, rate and put them in order.</span></li>
+      <li><span class="n">3</span><b>See the map</b><span>Where fans fall in love, where they drop off, which version wins, and the best 15 seconds for TikTok.</span></li>
+    </ol>
+    <figure class="shot-fig">
+      <img class="shot" src="/assets/dashboard-preview.png" width="1200" height="660" loading="lazy" decoding="async"
+           alt="Illustration of the HypeMap dashboard: 40 fans listened, the winning version, love and drop tap counts, and a chart of where fans tapped during one version.">
+      <figcaption>What the artist sees: the dashboard, with demo data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="tiles">
+    <a class="tile" href="/live"><span class="em">🎤</span><b>Just played a show?</b><span>HypeMap Live: song-by-song reviews from the people who were in the room.</span><span class="go">Try HypeMap Live →</span></a>
+    <a class="tile" href="/signup?role=listener"><span class="em">🎟️</span><b>Fans earn free tickets</b><span>Every real review earns points. Enough points, and you’re on the guest list.</span><span class="go">Start listening →</span></a>
+  </section>
+
+  <details class="quick panel">
+    <summary><span class="q-text"><b>Just want to try it?</b> <span class="muted small">Make a quick test without an account. Your private links are shown once.</span></span><span class="chev" aria-hidden="true"></span></summary>
+    <div class="quick-body">
+    <form id="create">
+      <div class="row">
+        <div><label for="artist">Artist name</label><input id="artist" type="text" required maxlength="120"></div>
+        <div><label for="title">Track title</label><input id="title" type="text" required maxlength="120"></div>
+      </div>
+      <label for="question">Question for fans</label>
+      <input id="question" type="text" maxlength="200" value="Which version would you add to your playlist?">
+      <label for="count">Number of versions</label>
+      <select id="count"><option value="2">2</option><option value="3" selected>3</option></select>
+      <div id="versions"></div>
+      <p id="msg" class="small err" role="alert"></p>
+      <button id="go" type="submit">Create test</button>
+    </form>
+    <div id="done" class="hidden">
+      <h2>Your test is live 🎉</h2>
+      <label for="fanLink">Share with fans</label>
+      <div class="copy"><input id="fanLink" type="text" readonly><button type="button" class="ghost" data-copy="fanLink">Copy</button></div>
+      <label for="dashLink">Your private dashboard (keep this link to yourself)</label>
+      <div class="copy"><input id="dashLink" type="text" readonly><button type="button" class="ghost" data-copy="dashLink">Copy</button></div>
+      <p style="margin-top:18px"><a id="openDash" class="btn" href="#">Open dashboard →</a></p>
     </div>
-    <label for="question">Question for fans</label>
-    <input id="question" type="text" maxlength="200" value="Which version would you add to your playlist?">
-    <label for="count">Number of versions</label>
-    <select id="count"><option value="2">2</option><option value="3" selected>3</option></select>
-    <div id="versions"></div>
-    <p id="msg" class="small err"></p>
-    <button id="go" type="submit">Create test</button>
-  </form>
-
-  <div id="done" class="panel hidden">
-    <h2>Your test is live 🎉</h2>
-    <label>Share with fans</label>
-    <div class="copy"><input id="fanLink" type="text" readonly><button type="button" class="ghost" data-copy="fanLink">Copy</button></div>
-    <label>Your private dashboard (keep this link to yourself)</label>
-    <div class="copy"><input id="dashLink" type="text" readonly><button type="button" class="ghost" data-copy="dashLink">Copy</button></div>
-    <p style="margin-top:18px"><a id="openDash" class="btn" href="#">Open dashboard →</a></p>
-  </div>
-<!-- BRAND: how-it-works (start) -->
-<section class="hm-how" aria-labelledby="hm-how-title">
-  <h2 id="hm-how-title">How it works</h2>
-  <ol class="hm-steps" role="list">
-    <li>
-      <span class="hm-num" aria-hidden="true">1</span>
-      <div><h3>Upload versions</h3><p>Add two or three versions of an unreleased track: a different mix, intro or chorus.</p></div>
-    </li>
-    <li>
-      <span class="hm-num" aria-hidden="true">2</span>
-      <div><h3>Fans tap</h3><p>Fans open your link on their phone, listen blind, and tap when they love it or lose interest.</p></div>
-    </li>
-    <li>
-      <span class="hm-num" aria-hidden="true">3</span>
-      <div><h3>See the heatmap</h3><p>See, second by second, where each version wins fans and where it loses them.</p></div>
-    </li>
-  </ol>
-  <!-- PLACEHOLDER IMAGE: an illustration. Run apply-brand.js again with a real screenshot
-       (see README) and this note, the size, the alt text and the caption are replaced. -->
-  <figure class="hm-shot">
-    <img src="/assets/dashboard-preview.png" width="1200" height="660" loading="lazy" decoding="async"
-         alt="Illustration of the HypeMap dashboard: 40 fans listened, the winning version, love and drop tap counts, and a chart of where fans tapped during one version.">
-    <figcaption>Illustration of the artist dashboard, with demo data.</figcaption>
-  </figure>
-</section>
-<!-- BRAND: how-it-works (end) -->
+    </div>
+  </details>
 </div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/nav.js"></script>
+<script src="/auth-form.js"></script>
+<script src="/auth-modal.js"></script>
 <script src="/create.js"></script>
+<script src="/landing.js"></script>
+<script src="/dropzone.js"></script>
 </body>
 </html>

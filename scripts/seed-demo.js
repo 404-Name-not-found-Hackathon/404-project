@@ -47,20 +47,22 @@ async function seedTest(artistCookie) {
     });
     const x = Math.random();
     const favorite = x < profile[0].vote ? 0 : x < profile[0].vote + profile[1].vote ? 1 : 2;
+    // full order (best first): the favourite, then the rest by how much fans like them, with some noise
+    const ranking = [favorite, ...[0, 1, 2].filter(v => v !== favorite).sort((a, b) => (profile[b].vote + rnd(-0.3, 0.3)) - (profile[a].vote + rnd(-0.3, 0.3)))];
     const fanId = `seed-fan-${t.id}-${f}`;
     await json(`/api/tests/${t.id}/start`, 'POST', { fanId }); // counts the listen (40 of 50)
-    await json(`/api/tests/${t.id}/sessions`, 'POST', { events, reached, favorite, ratings, notes, fanId });
+    await json(`/api/tests/${t.id}/sessions`, 'POST', { events, reached, ranking, ratings, notes, fanId });
   }
   console.log(`Fan link:          ${BASE}/t/${t.id}`);
   console.log(`Dashboard link:    ${BASE}/d/${t.id}?key=${t.adminKey}`);
 }
 
-async function seedConcert() {
+async function seedConcert(artistCookie) {
   const setlist = ['Neon Streets', 'Midnight Signal', 'Paper Planes', 'Slow Burn (acoustic)', 'Static Love', 'Run It Back'];
   const means = [3.9, 4.6, 3.6, 2.6, 3.8, 4.4];
   const tagsBy = [['mosh'], ['sing-along', 'best-moment', 'chills'], [], ['too-long', 'bathroom-break'], ['sing-along'], ['mosh', 'best-moment']];
   const comments = ['Insane energy, best show this year', 'Sound was a bit muddy at the front', 'Midnight Signal live gave me chills', '', '', 'The acoustic one was too long', 'Loved it!!', ''];
-  const c = await (await json('/api/concerts', 'POST', { artist: 'Demo Artist', venue: 'Control Club, București', date: 'Sat 12 Dec', setlist })).json();
+  const c = await (await json('/api/concerts', 'POST', { artist: 'Demo Artist', venue: 'Control Club, București', date: 'Sat 12 Dec', setlist }, artistCookie)).json();
   for (let f = 0; f < 34; f++) {
     const sev = rnd(-0.6, 0.6), songs = {};
     setlist.forEach((_, i) => { if (Math.random() < 0.85) songs[i] = { score: clamp(means[i] + sev + rnd(-0.9, 0.9)), tags: tagsBy[i].filter(() => Math.random() < 0.4) }; });
@@ -69,6 +71,7 @@ async function seedConcert() {
   }
   console.log(`Concert fan link:  ${BASE}/c/${c.id}   (show code ${c.code})`);
   console.log(`Concert dashboard: ${BASE}/cd/${c.id}?key=${c.adminKey}`);
+  return c;
 }
 
 // A preview that already reached its limit (3 listens), to show the "expired" state
@@ -89,7 +92,13 @@ async function main() {
   await json(`/api/artists/${me.user.id}/follow`, 'POST', {}, fan);
   await seedTest(artist);
   await seedExpired(artist);
-  await seedConcert();
+  const show = await seedConcert(artist);
+  // Rewards (docs/rewards-spec.md): a free-ticket offer, and the demo fan one review away from it
+  await json('/api/rewards', 'POST', { title: 'Free ticket: Demo Artist @ Control Club', description: 'For fans who review seriously.',
+    concertId: show.id, cost: 100, stock: 10 }, artist);
+  const have = (await (await json('/api/me/points', 'GET', undefined, fan)).json()).balance || 0; // re-running the seed tops up to 85
+  const pts = have >= 85 ? { balance: have } : await (await json('/api/dev/points', 'POST', { email: 'fan@demo.hm', points: 85 - have, note: 'Earlier reviews' })).json();
+  if (pts.balance != null) console.log(`Rewards:           fan@demo.hm has ${pts.balance} points; "Free ticket: Demo Artist @ Control Club" costs 100 (${BASE}/rewards)`);
   console.log('Demo accounts (password demo1234): artist@demo.hm (artist) · fan@demo.hm (listener, follows Demo Artist)');
 }
 

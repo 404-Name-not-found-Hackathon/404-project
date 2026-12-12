@@ -10,10 +10,24 @@ const PORT = 4100 + Math.floor(Math.random() * 800);
 const BASE = `http://127.0.0.1:${PORT}`;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hypemap-test-'));
 let server;
+// Fake DeepSeek API for the assistant tests: answers with whatever plan the test put in `mockPlan`
+const http = require('node:http');
+const MOCK_PORT = PORT + 1000;
+let mockPlan = { summary: 'ok', actions: [] }, mockFail = false, mockCalls = 0, mockLast = null;
+const mock = http.createServer((req, res) => {
+  let body = ''; req.on('data', c => { body += c; });
+  req.on('end', () => {
+    mockCalls++; try { mockLast = JSON.parse(body); } catch {}
+    if (mockFail) { res.writeHead(500); return res.end('down'); }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(mockPlan) }, finish_reason: 'stop' }] }));
+  });
+}).listen(MOCK_PORT, '127.0.0.1');
+test.after(() => mock.close());
 
 test.before(async () => {
   server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')],
-    { env: { ...process.env, PORT: String(PORT), DATA_DIR }, stdio: 'ignore' });
+    { env: { ...process.env, PORT: String(PORT), DATA_DIR, MAX_TEST_MB: '1', DEEPSEEK_API_KEY: 'test-key', DEEPSEEK_BASE_URL: `http://127.0.0.1:${MOCK_PORT}` }, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) {
     try { if ((await fetch(`${BASE}/api/health`)).ok) return; } catch {}
     await new Promise(r => setTimeout(r, 100));
@@ -163,7 +177,10 @@ test('register, me, logout, login, wrong password, duplicate email', async () =>
   assert.strictEqual(me.user.passwordHash, undefined);
   assert.strictEqual((await post('/api/auth/register', { email: a.email.toUpperCase(), password: 'demo1234', name: 'X', role: 'listener' })).status, 409);
   await as(a.cookie, '/api/auth/logout', 'POST', {});
-  assert.strictEqual((await as(a.cookie, '/api/me')).status, 401);
+  const out = await as(a.cookie, '/api/me');
+  assert.strictEqual(out.status, 200, 'logged out is not an error');
+  assert.deepStrictEqual(await out.json(), { user: null });
+  assert.strictEqual((await as(a.cookie, '/api/me', 'PATCH', { bio: 'x' })).status, 401);
   assert.strictEqual((await post('/api/auth/login', { email: a.email, password: 'wrongpass' })).status, 401);
   const ok = await post('/api/auth/login', { email: a.email, password: 'demo1234' });
   assert.strictEqual(ok.status, 200);
@@ -195,6 +212,23 @@ test('follow, artist profile, search, feed', async () => {
   const un = await (await as(fan.cookie, `/api/artists/${art.user.id}/follow`, 'DELETE')).json();
   assert.deepStrictEqual(un, { following: false, followers: 0 });
   assert.strictEqual((await (await as(fan.cookie, '/api/feed')).json()).length, 0);
+});
+
+test('listeners: followers by name, others only counted, owner or key only', async () => {
+  const art = await signup('artist', 'Owner Band'), fol = await signup('listener', 'Follower Fan'), other = await signup('listener', 'Not Following');
+  const t = await preview(art, { maxListens: 10 });
+  await as(fol.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
+  await as(fol.cookie, `/api/tests/${t.id}/start`, 'POST', {});
+  await as(other.cookie, `/api/tests/${t.id}/start`, 'POST', {});
+  await post(`/api/tests/${t.id}/start`, { fanId: 'anon-listener-1' });
+  const r = await (await as(art.cookie, `/api/tests/${t.id}/listeners`)).json();
+  assert.strictEqual(r.total, 3); assert.strictEqual(r.otherAccounts, 1); assert.strictEqual(r.anonymous, 1);
+  assert.strictEqual(r.followersTotal, 1);
+  assert.deepStrictEqual(r.followers.map(f => f.name), ['Follower Fan']);
+  assert.ok(!JSON.stringify(r).includes('Not Following'), 'non-followers are not named');
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners?key=${t.adminKey}`)).status, 200);
+  assert.strictEqual((await as(fol.cookie, `/api/tests/${t.id}/listeners`)).status, 404);
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners`)).status, 404);
 });
 
 test('expiry at exactly N listens, same listener counted once, audio refused after expiry', async () => {
@@ -244,6 +278,8 @@ test('followers-only previews and owner dashboard without key', async () => {
 
 test('old tests without an owner keep working as before', async () => {
   const t = await newTest();
+  for (let v = 0; v < 2; v++)
+    await fetch(`${BASE}/api/tests/${t.id}/versions/${v}/audio?key=${t.adminKey}&duration=1`, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.alloc(64) });
   const info = await (await fetch(`${BASE}/api/tests/${t.id}`)).json();
   assert.strictEqual(info.owned, undefined);
   const s = await (await post(`/api/tests/${t.id}/start`, { fanId: 'old-fan-123' })).json();
@@ -256,4 +292,338 @@ test('QR route returns an SVG made on our server', async () => {
   assert.match(r.headers.get('content-type'), /image\/svg\+xml/);
   assert.match(await r.text(), /^<svg/);
   assert.strictEqual((await fetch(`${BASE}/qr.svg`)).status, 400);
+});
+
+// ---------- #21 ranking + one vote per account ----------
+async function threeVersionTest() {
+  const r = await post('/api/tests', { artist: 'R', title: 'Rank me', versionCount: 3 });
+  return r.json();
+}
+test('ranking: valid, invalid, old client with favorite only', async () => {
+  const t = await threeVersionTest();
+  const send = (fanId, body) => post(`/api/tests/${t.id}/sessions`, { fanId, events: [], reached: {}, ...body });
+  for (const bad of [[0, 0, 1], [0, 1], [0, 1, 3], [0, 1, 2, 2], ['0', 1, 2], 'nope', [0, 1, -1]])
+    assert.strictEqual((await send('rank-bad-fan', { ranking: bad })).status, 400, JSON.stringify(bad));
+  assert.strictEqual((await send('rank-fan-001', { ranking: [2, 0, 1], favorite: 0 })).status, 201);
+  assert.strictEqual((await send('rank-fan-002', { favorite: 1 })).status, 201);
+  const res = await (await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}`)).json();
+  assert.strictEqual(res.versions[2].votes, 1, 'favorite = ranking[0], not the favorite field');
+  assert.strictEqual(res.versions[1].votes, 1);
+  assert.deepStrictEqual(res.versions[2].rankDist, [1, 0, 0]);
+  assert.strictEqual(res.versions[0].avgRank, 2);
+  const st = await (await fetch(`${BASE}/api/tests/${t.id}/stats?key=${t.adminKey}`)).json();
+  assert.strictEqual(st.ranking.count, 1);
+  const csv = await (await fetch(`${BASE}/api/tests/${t.id}/export.csv?key=${t.adminKey}`)).text();
+  assert.ok(csv.includes(',2,Version C,favorite,'));
+});
+
+test('one vote per account across devices; anonymous unchanged', async () => {
+  const t = await threeVersionTest();
+  const fan = await signup('listener');
+  // "phone": logged in, its own fanId
+  const a = await as(fan.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'phone-fan-0001', ranking: [0, 1, 2] });
+  assert.strictEqual(a.status, 201);
+  // "laptop": same account logs in again (new session cookie, new fanId, no hm_fan cookie)
+  const login = await post('/api/auth/login', { email: fan.email, password: 'demo1234' });
+  const laptop = cookieOf(login);
+  const info = await (await as(laptop, `/api/tests/${t.id}`)).json();
+  assert.strictEqual(info.alreadyVoted, true);
+  const b = await as(laptop, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'laptop-fan-0002', ranking: [2, 1, 0] });
+  assert.strictEqual(b.status, 409); assert.strictEqual((await b.json()).duplicate, true);
+  const rv = await (await as(laptop, `/api/tests/${t.id}/reveal`)).json();
+  assert.deepStrictEqual(rv.myRanking, [0, 1, 2]);
+  assert.ok(Array.isArray(rv.crowdRanking));
+  // anonymous fans: still one per fanId, a different fanId may vote
+  assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0003', ranking: [1, 0, 2] })).status, 201);
+  assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0003', ranking: [1, 0, 2] })).status, 409);
+  assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0004', favorite: 2 })).status, 201);
+});
+
+// ---------- #30 reveal + show code ----------
+test('reveal tells a returning fan their fan number', async () => {
+  const t = await newTest();
+  await post(`/api/tests/${t.id}/sessions`, { fanId: 'reveal-first-01', favorite: 0 });
+  await post(`/api/tests/${t.id}/sessions`, { fanId: 'reveal-second-02', favorite: 1 });
+  const rv = await (await fetch(`${BASE}/api/tests/${t.id}/reveal?fan=reveal-second-02`)).json();
+  assert.strictEqual(rv.fanNumber, 2);
+});
+
+test('show code check: right, wrong, and limited guesses', async () => {
+  const c = await (await post('/api/concerts', { artist: 'B', venue: 'V', setlist: 'One' })).json();
+  const check = (code, h = {}) => fetch(`${BASE}/api/concerts/${c.id}/check-code`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify({ code }) });
+  assert.deepStrictEqual(await (await check(c.code)).json(), { ok: true });
+  const wrong = c.code === '1111' ? '2222' : '1111';
+  const h = { 'X-Forwarded-For': '203.0.113.77' };
+  for (let i = 0; i < 12; i++) assert.deepStrictEqual(await (await check(wrong, h)).json(), { ok: false });
+  assert.strictEqual((await check(c.code, h)).status, 429, 'even the right code is refused after too many wrong ones');
+  assert.strictEqual((await fetch(`${BASE}/api/concerts/${c.id}/reviews`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h },
+    body: JSON.stringify({ code: c.code, fanId: 'gig-guesser-01', songs: { 0: { score: 5 } } }) })).status, 429);
+  assert.strictEqual((await check(c.code)).status, 200, 'other clients unaffected');
+});
+
+// ---------- #25 backend fixes ----------
+test('half-uploaded previews stay hidden and cannot start', async () => {
+  const art = await signup('artist'), fan = await signup('listener');
+  await as(fan.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
+  const r = await as(art.cookie, '/api/tests', 'POST', { title: 'Half', versionCount: 2 });
+  const t = await r.json();
+  await fetch(`${BASE}/api/tests/${t.id}/versions/0/audio?key=${t.adminKey}&duration=1`, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.alloc(64) });
+  assert.strictEqual((await (await as(fan.cookie, '/api/feed')).json()).length, 0, 'not in the feed');
+  assert.strictEqual((await (await fetch(`${BASE}/api/artists/${art.user.id}`)).json()).previews.length, 0, 'not on the profile');
+  const st = await as(fan.cookie, `/api/tests/${t.id}/start`, 'POST', {});
+  assert.strictEqual(st.status, 409); assert.strictEqual((await st.json()).notReady, true);
+  const info = await (await as(fan.cookie, `/api/tests/${t.id}`)).json();
+  assert.strictEqual(info.ready, false); assert.strictEqual(info.canListen, false); assert.strictEqual(info.reason, 'not-ready');
+  const mine = await (await as(art.cookie, '/api/me/previews')).json();
+  assert.strictEqual(mine[0].ready, false, 'the studio can show "Upload incomplete"');
+  await fetch(`${BASE}/api/tests/${t.id}/versions/1/audio?key=${t.adminKey}&duration=1`, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.alloc(64) });
+  assert.strictEqual((await (await as(fan.cookie, '/api/feed')).json()).length, 1, 'ready now');
+  assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/start`, 'POST', {})).status, 200);
+});
+
+test('viewer state before pressing play: login, not-following, expired, started', async () => {
+  const art = await signup('artist'), fan = await signup('listener');
+  const f = await preview(art, { visibility: 'followers', maxListens: 1 });
+  const state = async (cookie, q = '') => { const j = await (await as(cookie || '', `/api/tests/${f.id}${q}`)).json(); return [j.canListen, j.reason, j.visibility]; };
+  assert.deepStrictEqual(await state(''), [false, 'login', 'followers']);
+  assert.deepStrictEqual(await state(fan.cookie), [false, 'not-following', 'followers']);
+  await as(fan.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
+  assert.deepStrictEqual(await state(fan.cookie), [true, null, 'followers']);
+  await as(fan.cookie, `/api/tests/${f.id}/start`, 'POST', {});        // uses the only listen
+  assert.deepStrictEqual(await state(fan.cookie), [true, null, 'followers'], 'someone who started can finish');
+  assert.deepStrictEqual(await state(art.cookie), [true, null, 'followers'], 'the owner can always listen');
+  const other = await signup('listener');
+  await as(other.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
+  assert.deepStrictEqual(await state(other.cookie), [false, 'expired', 'followers']);
+  // anonymous fan identified by ?fan=
+  const open = await preview(art, { maxListens: 1 });
+  await post(`/api/tests/${open.id}/start`, { fanId: 'early-bird-001' });
+  const j = await (await fetch(`${BASE}/api/tests/${open.id}?fan=early-bird-001`)).json();
+  assert.strictEqual(j.canListen, true);
+  assert.strictEqual((await (await fetch(`${BASE}/api/tests/${open.id}?fan=late-comer-002`)).json()).reason, 'expired');
+});
+
+test('signed audio refresh: /start again gives a started fan fresh links even after expiry', async () => {
+  const art = await signup('artist');
+  const t = await preview(art, { maxListens: 1 });
+  const a = await (await post(`/api/tests/${t.id}/start`, { fanId: 'refresh-fan-01' })).json();
+  const b = await post(`/api/tests/${t.id}/start`, { fanId: 'refresh-fan-01' });
+  assert.strictEqual(b.status, 200);
+  const urls = (await b.json()).audio;
+  assert.strictEqual((await fetch(BASE + urls[0])).status, 200);
+  assert.strictEqual(a.audio[0].split('?')[0], urls[0].split('?')[0]);
+});
+
+test('rate limits per client IP: tests, uploads, sign-ups; size cap per test', async () => {
+  const ip = n => ({ 'X-Forwarded-For': `198.51.100.${n}` });
+  const mk = h => fetch(`${BASE}/api/tests`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify({ artist: 'x', title: 'y' }) });
+  for (let i = 0; i < 10; i++) assert.strictEqual((await mk(ip(1))).status, 201);
+  const blocked = await mk(ip(1));
+  assert.strictEqual(blocked.status, 429); assert.strictEqual((await blocked.json()).rateLimited, true);
+  assert.strictEqual((await mk({ 'X-Forwarded-For': '6.6.6.6, 198.51.100.2' })).status, 201, 'only the last (proxy-added) address counts');
+  assert.strictEqual((await mk({ 'X-Forwarded-For': '198.51.100.1, 198.51.100.3' })).status, 201, 'a forged first entry does not borrow a limit');
+  const reg = n => fetch(`${BASE}/api/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ip(9) },
+    body: JSON.stringify({ email: `rl${n}-${Date.now()}@test.hm`, password: 'demo1234', name: 'R', role: 'listener' }) });
+  for (let i = 0; i < 5; i++) assert.strictEqual((await reg(i)).status, 201);
+  assert.strictEqual((await reg(99)).status, 429);
+  const t = await newTest();
+  const up = (n, h) => fetch(`${BASE}/api/tests/${t.id}/versions/0/audio?key=${t.adminKey}`, { method: 'PUT', headers: { 'Content-Type': 'audio/wav', ...h }, body: Buffer.alloc(16) });
+  for (let i = 0; i < 40; i++) assert.strictEqual((await up(i, ip(20))).status, 200);
+  assert.strictEqual((await up(41, ip(20))).status, 429);
+});
+
+test('size cap for all versions of one test together', async () => {
+  const t = await newTest();
+  const up = (v, bytes) => fetch(`${BASE}/api/tests/${t.id}/versions/${v}/audio?key=${t.adminKey}`, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.alloc(bytes) });
+  assert.strictEqual((await up(0, 600 * 1024)).status, 200);
+  assert.strictEqual((await up(1, 600 * 1024)).status, 413, 'over 1 MB together (cap set to 1 MB for tests)');
+  assert.strictEqual((await up(0, 700 * 1024)).status, 200, 'replacing a version does not count the old file');
+  assert.strictEqual((await up(1, 200 * 1024)).status, 200);
+});
+
+test('studio list says which versions still need audio', async () => {
+  const art = await signup('artist', 'Half Uploader');
+  const r = await as(art.cookie, '/api/tests', 'POST', { title: 'Half', versionCount: 2 });
+  const t = await r.json();
+  await fetch(`${BASE}/api/tests/${t.id}/versions/0/audio?key=${t.adminKey}&duration=5`, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.alloc(64) });
+  let p = (await (await as(art.cookie, '/api/me/previews')).json()).find(x => x.id === t.id);
+  assert.strictEqual(p.ready, false); assert.deepStrictEqual(p.missing, [1]); assert.strictEqual(p.versionLabels.length, 2);
+  await fetch(`${BASE}/api/tests/${t.id}/versions/1/audio?key=${t.adminKey}&duration=5`, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.alloc(64) });
+  p = (await (await as(art.cookie, '/api/me/previews')).json()).find(x => x.id === t.id);
+  assert.strictEqual(p.ready, true); assert.deepStrictEqual(p.missing, []);
+});
+
+// ---------- #36 rewards ----------
+async function artistShow(art) {
+  const r = await as(art.cookie, '/api/concerts', 'POST', { artist: art.user.name, venue: 'Club', setlist: 'One\nTwo\nThree' });
+  return r.json();
+}
+test('points: earned when a review is saved, not for your own, not anonymous', async () => {
+  const art = await signup('artist'), fan = await signup('listener');
+  const t = await preview(art);
+  const send = (cookie, fanId, body) => as(cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId, reached: { 0: 1, 1: 1 }, ranking: [1, 0], ...body });
+  const r = await (await send(fan.cookie, 'pts-fan-0001', { ratings: { 0: { hook: 3, vocals: 4, production: 3, vibe: 4 }, 1: { hook: 4, vocals: 5, production: 4, vibe: 5 } },
+    notes: [{ v: 1, t: 0.5, tag: 'hook', text: 'love the hook' }] })).json();
+  assert.strictEqual(r.points.earned, 20); assert.strictEqual(r.points.balance, 20);
+  const anon = await (await post(`/api/tests/${t.id}/sessions`, { fanId: 'pts-anon-0002', reached: { 0: 1, 1: 1 }, ranking: [0, 1] })).json();
+  assert.strictEqual(anon.points.earned, 0); assert.match(anon.points.reason, /Log in/);
+  const own = await (await send(art.cookie, 'pts-own-0003', {})).json();
+  assert.strictEqual(own.points.earned, 0);
+  const me = await (await as(fan.cookie, '/api/me/points')).json();
+  assert.strictEqual(me.balance, 20); assert.strictEqual(me.today, 20); assert.strictEqual(me.dailyCap, 60);
+  assert.strictEqual(me.history[0].kind, 'track');
+});
+
+test('daily cap: 60 points a day, the review still counts', async () => {
+  const art = await signup('artist'), fan = await signup('listener');
+  let last;
+  for (let i = 0; i < 4; i++) {
+    const t = await preview(art);
+    last = await (await as(fan.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: `cap-fan-${i}-xyz`, reached: { 0: 1, 1: 1 }, ranking: [0, 1],
+      ratings: { 0: { hook: 3, vocals: 4, production: 2, vibe: 3 }, 1: { hook: 4, vocals: 3, production: 5, vibe: 4 } }, notes: [{ v: 0, t: 0.2, tag: 'vibe' }] })).json();
+    assert.strictEqual(last.ok, true);
+  }
+  assert.strictEqual(last.points.earned, 0); assert.match(last.points.reason, /Daily limit/);
+  assert.strictEqual(last.points.balance, 60);
+});
+
+test('concert: owner, one review per account, points, reviewsFromAccounts', async () => {
+  const art = await signup('artist'), fan = await signup('listener');
+  const c = await artistShow(art);
+  const mine = await (await as(art.cookie, '/api/me/concerts')).json();
+  assert.strictEqual(mine[0].id, c.id);
+  const body = { code: c.code, fanId: 'gig-pts-0001', songs: { 0: { score: 4 }, 1: { score: 5 }, 2: { score: 3 } }, criteria: { sound: 4 }, comment: 'Brilliant night, great sound' };
+  const r = await (await as(fan.cookie, `/api/concerts/${c.id}/reviews`, 'POST', body)).json();
+  assert.strictEqual(r.points.earned, 20);
+  assert.strictEqual((await as(fan.cookie, `/api/concerts/${c.id}/reviews`, 'POST', { ...body, fanId: 'gig-pts-0002' })).status, 409, 'same account, other device');
+  const res = await (await as(art.cookie, `/api/concerts/${c.id}/results`)).json();
+  assert.strictEqual(res.reviewsFromAccounts, 1, 'owner sees results without the key');
+});
+
+test('rewards: create, list, claim (402/410/409), last ticket, redeem twice, cancel refunds, not yours', async () => {
+  const art = await signup('artist', 'Ticket Artist'), other = await signup('artist');
+  const c = await artistShow(art);
+  assert.strictEqual((await as(other.cookie, '/api/rewards', 'POST', { title: 'x', stock: 1, concertId: c.id })).status, 404, "someone else's show");
+  assert.strictEqual((await as(art.cookie, '/api/rewards', 'POST', { title: 'x', stock: 0 })).status, 400);
+  const rw = await (await as(art.cookie, '/api/rewards', 'POST', { title: 'Free ticket', concertId: c.id, cost: 20, stock: 1 })).json();
+  assert.strictEqual(rw.left, 1); assert.strictEqual(rw.concert.id, c.id);
+  const pub = await (await fetch(`${BASE}/api/rewards?artist=${art.user.id}`)).json();
+  assert.strictEqual(pub.length, 1); assert.strictEqual(pub[0].artistName, 'Ticket Artist');
+
+  // two fans earn 20 points each (one full track test)
+  const earn = async fan => { const t = await preview(art); await as(fan.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: `earn-${fan.user.id}`, reached: { 0: 1, 1: 1 }, ranking: [0, 1],
+    ratings: { 0: { hook: 3, vocals: 4, production: 2, vibe: 3 }, 1: { hook: 4, vocals: 3, production: 5, vibe: 4 } }, notes: [{ v: 0, t: 0.2, tag: 'vibe' }] }); };
+  const a = await signup('listener'), b = await signup('listener'), poor = await signup('listener');
+  const p402 = await as(poor.cookie, `/api/rewards/${rw.id}/claim`, 'POST', {});
+  assert.strictEqual(p402.status, 402); assert.strictEqual((await p402.json()).missing, 20);
+  await earn(a); await earn(b);
+  const [ra, rb] = await Promise.all([as(a.cookie, `/api/rewards/${rw.id}/claim`, 'POST', {}), as(b.cookie, `/api/rewards/${rw.id}/claim`, 'POST', {})]);
+  const statuses = [ra.status, rb.status].sort();
+  assert.deepStrictEqual(statuses, [201, 410], 'only one fan gets the last ticket');
+  const winner = ra.status === 201 ? a : b, win = await (ra.status === 201 ? ra : rb).json();
+  assert.match(win.voucher.code, /^[A-HJ-NP-Z2-9]{8}$/); assert.strictEqual(win.balance, 0);
+  assert.match(decodeURIComponent(win.qr), /\/check\?code=/);
+  assert.strictEqual((await as(winner.cookie, `/api/rewards/${rw.id}/claim`, 'POST', {})).status, 410);
+  const vs = await (await as(winner.cookie, '/api/me/vouchers')).json();
+  assert.strictEqual(vs[0].status, 'issued');
+  // door
+  assert.strictEqual((await as(other.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {})).status, 404, 'not your reward');
+  assert.strictEqual((await as(art.cookie, '/api/vouchers/ZZZZZZZZ/redeem', 'POST', {})).status, 404);
+  const ok = await (await as(art.cookie, `/api/vouchers/${win.voucher.code.toLowerCase()}/redeem`, 'POST', {})).json();
+  assert.strictEqual(ok.ok, true); assert.strictEqual(ok.listenerName, winner.user.name);
+  const twice = await as(art.cookie, `/api/vouchers/${win.voucher.code}/redeem`, 'POST', {});
+  assert.strictEqual(twice.status, 409); assert.ok((await twice.json()).redeemedAt);
+  assert.strictEqual((await as(winner.cookie, `/api/vouchers/${win.voucher.code}/cancel`, 'POST', {})).status, 409, 'used tickets cannot be given back');
+  // cancel: a second reward, claimed then given back
+  const rw2 = await (await as(art.cookie, '/api/rewards', 'POST', { title: 'Poster', cost: 20, stock: 5 })).json();
+  const loser = winner === a ? b : a;
+  const cl = await (await as(loser.cookie, `/api/rewards/${rw2.id}/claim`, 'POST', {})).json();
+  assert.strictEqual(cl.balance, 0);
+  assert.strictEqual((await as(loser.cookie, `/api/rewards/${rw2.id}/claim`, 'POST', {})).status, 409, 'one voucher per reward');
+  const back = await (await as(loser.cookie, `/api/vouchers/${cl.voucher.code}/cancel`, 'POST', {})).json();
+  assert.strictEqual(back.balance, 20); assert.strictEqual(back.voucher.status, 'cancelled');
+  const mine = await (await as(art.cookie, '/api/me/rewards')).json();
+  const r2 = mine.find(x => x.id === rw2.id);
+  assert.strictEqual(r2.left, 5); assert.strictEqual(r2.vouchers[0].status, 'cancelled');
+  const r1 = mine.find(x => x.id === rw.id);
+  assert.strictEqual(r1.redeemed, 1); assert.strictEqual(r1.vouchers[0].userName, winner.user.name);
+  // owner edits; stock can't go below what's claimed
+  assert.strictEqual((await as(art.cookie, `/api/rewards/${rw.id}`, 'PATCH', { stock: 0 })).status, 400);
+  assert.strictEqual((await as(other.cookie, `/api/rewards/${rw.id}`, 'PATCH', { stock: 9 })).status, 404);
+  assert.strictEqual((await (await as(art.cookie, `/api/rewards/${rw.id}`, 'PATCH', { stock: 3 })).json()).left, 2);
+});
+
+test('dev points route only works locally outside production', async () => {
+  const fan = await signup('listener');
+  const r = await post('/api/dev/points', { email: fan.email, points: 85 });
+  assert.strictEqual(r.status, 200); assert.strictEqual((await r.json()).balance, 85);
+  const out = await fetch(`${BASE}/api/dev/points`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' }, body: JSON.stringify({ email: fan.email, points: 5 }) });
+  assert.strictEqual(out.status, 404);
+});
+
+// ---------- #46 AI setup assistant ----------
+test('assistant: plan, edit, apply once, owner only, show linked to its tickets', async () => {
+  const art = await signup('artist', 'AI Artist'), fan = await signup('listener'), other = await signup('artist');
+  assert.strictEqual((await as(fan.cookie, '/api/assistant/plans', 'POST', { prompt: 'set things up' })).status, 403);
+  assert.strictEqual((await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'hi' })).status, 400);
+  mockPlan = { summary: 'Test your single and reward fans', questions: ['Which date?'], actions: [
+    { type: 'create_preview', ref: 'p1', title: 'Neon Rain', versions: 3, labels: ['Original', 'Radio', 'Acoustic'], visibility: 'followers', maxListens: 300, why: 'w' },
+    { type: 'create_concert', ref: 'c1', venue: 'Hala 7', date: '20 Dec', setlist: ['Neon Rain', 'Glass Heart'], why: 'w' },
+    { type: 'create_reward', title: 'Free ticket', cost: 100, stock: 10, concertRef: 'c1', why: 'w' },
+    { type: 'update_profile', bio: 'Synth-pop from București', why: 'w' },
+  ] };
+  const r = await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'I have 3 mixes of Neon Rain, followers only, 300 listens, Hala 7, 10 tickets' });
+  assert.strictEqual(r.status, 201);
+  const plan = await r.json();
+  assert.strictEqual(plan.source, 'deepseek'); assert.strictEqual(plan.status, 'draft'); assert.strictEqual(plan.actions.length, 4);
+  assert.strictEqual(plan.url, `/assistant?plan=${plan.id}`);
+  assert.strictEqual((await as(other.cookie, `/api/assistant/plans/${plan.id}`)).status, 404, 'not your plan');
+  assert.strictEqual((await as(other.cookie, `/api/assistant/plans/${plan.id}/apply`, 'POST', {})).status, 404);
+  // the artist unticks the bio and edits the listen limit (an out-of-range edit gets clamped)
+  const edited = plan.actions.map(a => a.type === 'update_profile' ? { ...a, include: false } : a.type === 'create_preview' ? { ...a, maxListens: 999999 } : a);
+  const ap = await (await as(art.cookie, `/api/assistant/plans/${plan.id}/apply`, 'POST', { actions: edited })).json();
+  assert.strictEqual(ap.status, 'applied'); assert.strictEqual(ap.results.length, 3); assert.ok(ap.results.every(x => x.ok));
+  const mine = await (await as(art.cookie, '/api/me/previews')).json();
+  const pv = mine.find(x => x.title === 'Neon Rain');
+  assert.strictEqual(pv.visibility, 'followers'); assert.strictEqual(pv.maxListens, 10000); assert.strictEqual(pv.ready, false, 'audio still to upload');
+  const shows = await (await as(art.cookie, '/api/me/concerts')).json();
+  const rewards = await (await as(art.cookie, '/api/me/rewards')).json();
+  assert.strictEqual(rewards[0].concert.id, shows[0].id, 'ticket linked to the new show');
+  assert.strictEqual((await (await as(art.cookie, '/api/me')).json()).user.bio, '', 'untick = not applied');
+  assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${plan.id}/apply`, 'POST', {})).status, 409, 'applied once');
+});
+
+test('assistant: falls back to rules when DeepSeek is down; discard changes nothing', async () => {
+  const art = await signup('artist');
+  mockFail = true;
+  const plan = await (await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'Test 2 versions of "Glass Heart", only my followers, 50 listens' })).json();
+  mockFail = false;
+  assert.strictEqual(plan.source, 'rules'); assert.ok(plan.error);
+  assert.strictEqual(plan.actions[0].title, 'Glass Heart'); assert.strictEqual(plan.actions[0].maxListens, 50);
+  const d = await (await as(art.cookie, `/api/assistant/plans/${plan.id}/discard`, 'POST', {})).json();
+  assert.strictEqual(d.status, 'discarded');
+  assert.strictEqual((await (await as(art.cookie, '/api/me/previews')).json()).length, 0);
+  assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${plan.id}/apply`, 'POST', {})).status, 409);
+});
+
+test('assistant: change a plan by talking to it ("make it 500 listens")', async () => {
+  const art = await signup('artist');
+  mockPlan = { summary: 'v1', actions: [{ type: 'create_preview', title: 'Glass Heart', versions: 2, visibility: 'link', maxListens: 300 }] };
+  const first = await (await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'Test 2 versions of Glass Heart, 300 listens' })).json();
+  mockPlan = { summary: 'v2', actions: [{ type: 'create_preview', title: 'Glass Heart', versions: 2, visibility: 'link', maxListens: 500 }] };
+  const r = await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'make it 500 listens', refine: first.id });
+  assert.strictEqual(r.status, 201);
+  const second = await r.json();
+  assert.strictEqual(second.parentId, first.id); assert.deepStrictEqual(second.changes, ['make it 500 listens']);
+  assert.strictEqual(second.prompt, first.prompt, 'keeps the original request');
+  assert.strictEqual(second.actions[0].maxListens, 500);
+  // the model got the earlier plan and the change
+  const msgs = mockLast.messages;
+  assert.strictEqual(msgs[2].role, 'assistant'); assert.ok(msgs[2].content.includes('"maxListens":300'));
+  assert.ok(msgs[3].content.includes('make it 500 listens'));
+  assert.strictEqual((await (await as(art.cookie, `/api/assistant/plans/${first.id}`)).json()).status, 'replaced');
+  assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${first.id}/apply`, 'POST', {})).status, 409, 'the old version cannot be applied');
+  assert.strictEqual((await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'again', refine: first.id })).status, 409);
+  const other = await signup('artist');
+  assert.strictEqual((await as(other.cookie, '/api/assistant/plans', 'POST', { prompt: 'steal it', refine: second.id })).status, 404);
 });

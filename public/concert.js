@@ -40,7 +40,30 @@ fetch(`/api/concerts/${concertId}`).then(r => r.json()).then(c => {
   renderSongs(); renderCriteria();
 });
 
-function checkCode() { $('start').disabled = !/^\d{4}$/.test($('code').value); }
+// Show code: checked as soon as 4 digits are in. Right: turns green + one bounce. Wrong: short shake + vibrate.
+let codeOk = false, checking = null;
+async function checkCode() {
+  const el = $('code'), code = el.value;
+  el.classList.remove('ok', 'bad');
+  codeOk = false; $('start').disabled = true;
+  if (!/^\d{4}$/.test(code)) return;
+  const mine = checking = code;
+  let r;
+  try { r = await fetch(`/api/concerts/${concertId}/check-code`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) }); } catch { r = null; }
+  if (mine !== checking || el.value !== code) return; // the fan kept typing
+  if (!r) { $('codeHint').textContent = 'No connection. Check your internet.'; return; }
+  if (r.status === 429) { $('codeHint').textContent = 'Too many wrong codes. Try again later.'; el.classList.add('bad'); return; }
+  const { ok } = await r.json();
+  void el.offsetWidth; // restart the animation
+  if (ok) {
+    codeOk = true; el.classList.add('ok'); $('start').disabled = false;
+    $('codeHint').textContent = 'You were there 🤘 Let\'s go.';
+  } else {
+    el.classList.add('bad'); if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+    $('codeHint').textContent = 'That code is not right. Check the screen at the venue.';
+    setTimeout(() => { if (el.value === code) el.select(); }, 320);
+  }
+}
 $('code').oninput = () => { $('code').value = $('code').value.replace(/\D/g, '').slice(0, 4); checkCode(); };
 $('start').onclick = () => screen('songs');
 
@@ -107,6 +130,7 @@ $('send').onclick = async () => {
   screen('thanks');
   if (res.fanNumber) { $('rank').innerHTML = `You're reviewer <b>#${res.fanNumber}</b> of this show`; $('rank').classList.remove('hidden'); }
   const best = Object.entries(songs).sort((a, b) => b[1].score - a[1].score)[0];
+  prepareCard(res.fanNumber, best ? show.setlist[best[0]] : null);
   if (best) {
     $('topSong').innerHTML = `<p class="eyebrow">Your song of the night</p><h2>🔥 ${esc(show.setlist[best[0]])}</h2><p class="muted">The artist will see which songs fans like you loved most.</p>`;
     $('topSong').classList.remove('hidden');
@@ -114,9 +138,22 @@ $('send').onclick = async () => {
   for (let k = 0; k < 5; k++) setTimeout(() => burst(innerWidth * (0.15 + 0.7 * Math.random()), innerHeight * 0.7, ['🤘', '🔥', '🎸', '✨'], 6), k * 180);
 };
 
+// Story card: "I reviewed <artist> at <venue>", drawn right after sending so the share tap is instant
+let cardBlob = null;
+async function prepareCard(fanNumber, topSong) {
+  if (!window.HMShare || !show) return;
+  try {
+    cardBlob = await HMShare.make({ kicker: 'I was there', title: `I reviewed ${show.artist}`, sub: `at ${show.venue}`,
+      note: [show.date, fanNumber ? `reviewer #${fanNumber}` : ''].filter(Boolean).join(' · '),
+      stats: topSong ? [['My song of the night', `🔥 ${topSong}`]] : [],
+      url: location.origin + location.pathname, cta: 'Were you there too? Scan and rate the show' });
+    $('share').textContent = 'Share my story card';
+  } catch { cardBlob = null; }
+}
 $('share').onclick = async () => {
   const url = location.origin + location.pathname;
-  const text = show ? `Were you at ${show.artist} (${show.venue})? Rate the show:` : 'Rate the show:';
-  if (navigator.share) { try { await navigator.share({ title: 'HypeMap Live', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(`${text} ${url}`); $('share').textContent = 'Link copied ✓'; } catch {}
+  const text = show ? `I reviewed ${show.artist} at ${show.venue}. Were you there? Rate the show:` : 'Rate the show:';
+  const how = await HMShare.share(cardBlob, { title: 'HypeMap Live', text, url, filename: 'hypemap-live-story.png' });
+  if (how === 'downloaded') $('share').textContent = 'Story card saved ✓';
+  if (how === 'copied') $('share').textContent = 'Link copied ✓';
 };

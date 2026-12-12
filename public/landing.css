@@ -1,0 +1,78 @@
+/* Landing page "/" (#14). Mobile first. */
+.hero { padding: 5vh 0 3vh; max-width: 820px; }
+.hero h1 { font-size: clamp(34px, 7vw, 62px); line-height: 1.05; letter-spacing: -.03em; }
+.hero .hl { color: var(--accent); }
+.hero .lead { font-size: clamp(17px, 2.2vw, 20px); max-width: 640px; }
+
+/* the two "who are you?" cards */
+.roles-pick { display: grid; gap: 14px; }
+.role-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 24px 22px 22px; border-radius: 20px;
+  background: var(--panel); border: 1px solid var(--line); overflow: hidden; transition: border-color 150ms, transform 150ms; }
+.role-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; }
+.role-card.artist::before { background: linear-gradient(90deg, var(--love), #ff8a5c); }
+.role-card.fan::before { background: linear-gradient(90deg, var(--drop), #8f7bff); }
+.role-card:hover { border-color: #3a3a48; transform: translateY(-2px); }
+.role-em { font-size: 40px; line-height: 1; }
+.role-tag { margin: 6px 0 0; font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.artist .role-tag { color: #ff8a5c; }
+.fan .role-tag { color: var(--drop); }
+.role-card h2 { margin: 0; font-size: clamp(26px, 4vw, 32px); letter-spacing: -.02em; }
+.role-q { margin: 0; font-size: 18px; color: var(--text); }
+.role-list { list-style: none; padding: 0; margin: 6px 0 14px; display: grid; gap: 8px; color: var(--muted); font-size: 16px; }
+.role-list li { padding-left: 28px; position: relative; }
+.role-list li::before { content: "✓"; position: absolute; left: 0; font-weight: 900; }
+.artist .role-list li::before { color: #ff8a5c; }
+.fan .role-list li::before { color: var(--drop); }
+.role-go { margin-top: auto; justify-content: center; min-height: 54px; font-size: 17px; width: 100%; }
+.role-card.artist .role-go { background: linear-gradient(135deg, var(--love), #ff8a5c); color: #fff; }
+.role-card.fan .role-go { background: linear-gradient(135deg, var(--drop), #8f7bff); color: #fff; box-shadow: 0 8px 24px rgba(77, 171, 255, .28); }
+.have-account { margin: 18px 0 0; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 16px; }
+.small-btn { min-height: 44px; padding: 0 18px; font-size: 15px; }
+.welcome-back { padding: 24px 22px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); max-width: 560px; }
+.welcome-back h2 { margin: 0 0 6px; font-size: 28px; }
+.welcome-back .role-go { width: auto; margin-top: 12px; padding: 0 24px; background: linear-gradient(135deg, var(--love), #ff8a5c); color: #fff; }
+.how { margin: 4vh 0; }
+.how h2 { font-size: 26px; margin-bottom: 16px; }
+.steps3 { list-style: none; padding: 0; margin: 0 0 22px; display: grid; gap: 12px; }
+.steps3 li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 2px 14px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+.steps3 .n { grid-row: span 2; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 900;
+  color: #0b0b0f; background: var(--accent); }
+.steps3 b { font-size: 17px; }
+.steps3 li > span:last-child { color: var(--muted); font-size: 15px; }
+.how .shot { width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--line); display: block; background: var(--panel); }
+.shot-fig { margin: 0; }
+.shot-fig figcaption { margin-top: 8px; text-align: center; color: var(--muted); font-size: 14px; }
+.tiles { display: grid; gap: 12px; margin: 4vh 0; }
+.tile { display: grid; gap: 6px; padding: 20px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); color: var(--text); text-decoration: none;
+  transition: border-color 150ms, transform 150ms; }
+.tile:hover { border-color: #3a3a48; }
+.tile:active { transform: scale(.99); }
+.tile .em { font-size: 30px; }
+.tile b { font-size: 19px; }
+.tile span { color: var(--muted); }
+.tile .go { color: var(--accent); font-weight: 800; margin-top: 4px; }
+.quick { margin: 4vh 0 8vh; }
+.quick summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.quick form { margin-top: 12px; }
+@media (min-width: 760px) {
+  .roles-pick { grid-template-columns: 1fr 1fr; gap: 18px; }
+  .role-card { padding: 30px 28px 26px; }
+  .steps3 { grid-template-columns: repeat(3, 1fr); }
+  .steps3 li { grid-template-columns: 1fr; }
+  .steps3 .n { grid-row: auto; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .role-card { transition: none; } .role-card:hover { transform: none; } }
+
+/* "Just want to try it?" (animated in landing.js) */
+.quick summary { list-style: none; justify-content: space-between; flex-wrap: nowrap; }
+.quick summary::-webkit-details-marker { display: none; }
+.quick .q-text { display: flex; gap: 4px 10px; flex-wrap: wrap; align-items: baseline; }
+.quick .chev { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); position: relative;
+  transition: transform 280ms cubic-bezier(.2,.8,.2,1), background 150ms; }
+.quick .chev::before { content: ""; position: absolute; left: 50%; top: 45%; width: 9px; height: 9px; border: solid var(--text);
+  border-width: 0 2px 2px 0; transform: translate(-50%, -50%) rotate(45deg); }
+.quick summary:hover .chev { background: #1d1d26; }
+.quick[open]:not(.closing) .chev { transform: rotate(180deg); }
+.quick-body { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .quick .chev { transition: none; } }

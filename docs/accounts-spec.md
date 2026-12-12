@@ -48,6 +48,7 @@ A **listen** = a distinct listener starting the preview (`fanKey` = `u:<userId>`
 | `POST` | `/api/tests` | as today; when logged in as artist also sets `ownerId`, and accepts `visibility`, `maxListens` |
 | `PATCH` | `/api/tests/:id` | owner only: `{maxListens?, visibility?, title?}` (raising the limit re-opens an expired preview) |
 | `POST` | `/api/tests/:id/start` | fan starts listening → `{listensLeft, audio: [urls]}` or `403` (followers only), `410` expired |
+| `GET` | `/api/tests/:id/listeners` | owner or `?key=` → `{total, followers: [{id, name, at}], otherAccounts, anonymous, followersTotal}`. Only followers are named; everyone else is a count |
 
 `preview` = `{id, title, artistId, artistName, versions: n, listens, maxListens, listensLeft, expired, visibility, publishedAt}`.
 
@@ -69,3 +70,18 @@ Today `/audio/<file>` is public forever. For previews with an owner:
 
 ## Seed (`npm run seed`)
 Adds demo accounts, all with password `demo1234`: `artist@demo.hm` (owns the demo previews, one with `maxListens: 50`, one already expired), `fan@demo.hm` (follows the artist). Prints them.
+
+## Voting: ranking and one vote per account (#21, #22)
+- `POST /api/tests/:id/sessions` accepts `ranking: [v, ...]`: every version index exactly once, best first (`400` otherwise). The server sets `favorite = ranking[0]`; old clients that send only `favorite` still work.
+- Logged in: the session stores `userId`, and a second session from the same account gets `409 {duplicate: true}` from any device or `fanId`. `GET /api/tests/:id` returns `alreadyVoted: true` for that account everywhere. Anonymous fans: one per `fanId` / `hm_fan` cookie, as before.
+- `/results` and `/stats`, per version: `avgRank` (1 = best, from full rankings), `firsts` (times ranked 1st, = votes), `rankDist` (count at each place), `borda` (n−1 points for 1st … 0 for last). `/stats.ranking.friedman` tests whether the order could be chance.
+- Winner: most 1st places; ties broken by the better average rank, then by completion.
+- `/reveal` adds `myRanking` (the fan's order; `[favorite]` for old sessions) and `crowdRanking` (version indexes by average place), and `avgRank` / `firsts` on each version.
+
+## Ready previews, viewer state, limits (#25)
+- A preview is **ready** only when every version has its audio. Until then it is left out of `/api/feed`, `/api/artists`, `/api/artists/:id` and the counts, and `POST /api/tests/:id/start` returns `409 {notReady: true}`. `previewJson` (feed, profile, `/api/me/previews`) has `ready`, so the studio can show "Upload incomplete".
+- `GET /api/tests/:id[?fan=<fanId>]` tells the page what will happen before play: `visibility`, `expired`, `ready`, `canListen` and `reason` (`not-ready` / `login` / `not-following` / `expired` / `null`) for the current viewer (account cookie, or `?fan=` / `hm_fan` cookie). A viewer who already started can still listen after expiry, and the owner always can.
+- `GET /api/me` returns `200 {user: null}` when logged out (no red 401 in the console). `PATCH /api/me` still needs a login (`401`).
+- Signed audio links last about 2 h. When one fails, the page calls `POST /api/tests/:id/start` again: for someone who already started it is free (no new listen, works even after expiry) and returns fresh links. `listen.js` does this on the audio `error` event and resumes at the same second.
+- Abuse limits per client IP (the last `X-Forwarded-For` entry) and per account: 10 new tests, 40 uploads and 5 sign-ups per hour (`429 {rateLimited: true}`), and at most 100 MB of audio per test (`413`). Override with `LIMIT_TESTS_PER_HOUR`, `LIMIT_UPLOADS_PER_HOUR`, `LIMIT_SIGNUPS_PER_HOUR` and `MAX_TEST_MB`. Requests from localhost (seed, tests) are not limited.
+

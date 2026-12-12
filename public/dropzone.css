@@ -1,0 +1,66 @@
+/* Upload picker (dropzone.js): the "Choose file" button and the upload screen. Uses the variables in style.css. */
+.dz-native { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none; overflow: hidden; }
+.dz-pick { width: 100%; display: flex !important; align-items: center; gap: 12px; text-align: left; min-height: 48px; height: auto;
+  padding: 6px 14px !important; border-radius: 10px !important; border: 1px dashed #3a3a48 !important; background: #0f0f14 !important;
+  color: var(--text); box-shadow: none !important; font-weight: 400; transition: border-color 150ms, background 150ms; }
+.dz-pick:hover, .dz-pick.over { border-color: var(--accent) !important; background: rgba(255, 209, 102, .06) !important; }
+.dz-pick.has { border-style: solid !important; border-color: rgba(52, 211, 153, .45) !important; }
+.dz-pick.need { border-color: var(--love) !important; animation: dz-shake 300ms ease-out; }
+.dz-ic { font-size: 20px; flex: none; }
+.dz-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.dz-txt b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dz-txt small { color: var(--muted); font-size: 12px; }
+@keyframes dz-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } }
+
+body.dz-lock { overflow: hidden; }
+.dz-modal { position: fixed; inset: 0; z-index: 200; background: rgba(5, 5, 8, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center; padding: 16px; animation: dz-fade 180ms ease-out; }
+.dz-modal.hidden { display: none; }
+@keyframes dz-fade { from { opacity: 0; } }
+.dz-sheet { width: min(560px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .5); animation: dz-up 240ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes dz-up { from { transform: translateY(16px); opacity: 0; } }
+.dz-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.dz-head h2 { margin: 0; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dz-x { width: 44px; height: 44px; padding: 0 !important; justify-content: center; border-radius: 50% !important; flex: none; }
+.dz-area { border: 2px dashed #3a3a48; border-radius: 16px; padding: 30px 18px; text-align: center; cursor: pointer;
+  background: radial-gradient(80% 70% at 50% 0%, rgba(255, 77, 109, .08), transparent), #0f0f14; transition: border-color 150ms, background 150ms, transform 150ms; }
+.dz-area:hover, .dz-area:focus-visible { border-color: #55556a; outline: none; }
+.dz-area.over { border-color: var(--accent); background: rgba(255, 209, 102, .08); transform: scale(1.01); }
+.dz-area.small { padding: 16px; }
+.dz-area.small .dz-wave, .dz-area.small .dz-hint { display: none; }
+.dz-wave { display: flex; justify-content: center; align-items: center; gap: 5px; height: 44px; margin-bottom: 10px; }
+.dz-wave i { width: 5px; border-radius: 4px; background: linear-gradient(var(--accent), var(--love)); height: 30%; animation: dz-bar 1.2s ease-in-out infinite; }
+.dz-wave i:nth-child(2n) { animation-delay: -.3s; } .dz-wave i:nth-child(3n) { animation-delay: -.6s; } .dz-wave i:nth-child(4n) { animation-delay: -.9s; }
+.dz-area:not(.over) .dz-wave i { animation-play-state: paused; }
+@keyframes dz-bar { 50% { height: 100%; } }
+.dz-big { font-size: 18px; font-weight: 800; margin: 0; }
+.dz-or { color: var(--muted); margin: 6px 0 10px; font-size: 14px; }
+.dz-or:empty { margin: 4px 0; }
+.dz-browse { min-height: 48px; padding: 0 26px !important; }
+.dz-hint { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
+.dz-file { display: grid; grid-template-columns: 44px 1fr auto auto; gap: 10px; align-items: center; margin-top: 12px; padding: 10px 12px;
+  border-radius: 14px; border: 1px solid rgba(52, 211, 153, .4); background: rgba(52, 211, 153, .07); animation: dz-up 200ms ease-out; }
+.dz-file.hidden { display: none; }
+.dz-fi { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: #0f0f14; font-size: 20px; }
+.dz-meta { display: flex; flex-direction: column; min-width: 0; }
+.dz-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dz-meta small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dz-play, .dz-rm { width: 44px; height: 44px; padding: 0 !important; justify-content: center; border-radius: 50% !important; }
+.dz-msg { color: var(--love); font-size: 14px; margin: 10px 0 0; min-height: 1px; }
+.dz-msg:empty { margin: 0; }
+.dz-foot { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 16px; }
+.dz-foot button { justify-content: center; min-height: 48px; }
+.dz-hidden { display: none; }
+.dz-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 80px); background: var(--text); color: #000; padding: 12px 18px;
+  border-radius: 999px; font-weight: 700; font-size: 14px; z-index: 210; transition: transform 250ms cubic-bezier(.2, .8, .2, 1); max-width: 92vw; text-align: center; }
+.dz-toast.show { transform: translate(-50%, 0); }
+@media (max-width: 560px) {
+  .dz-modal { align-items: flex-end; padding: 0; }
+  .dz-sheet { border-radius: 22px 22px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dz-modal, .dz-sheet, .dz-file, .dz-pick.need { animation: none; }
+  .dz-wave i { animation: none; height: 60%; }
+  .dz-area, .dz-toast { transition: none; }
+}

@@ -26,6 +26,7 @@ Node 18+, no dependencies to install.
 ```bash
 npm start            # http://localhost:3000
 npm run seed         # in a second terminal: demo test with 3 tracks + 40 simulated fans
+npm run seed:showcase  # 5 artists, 160 fans, 8 previews, 2 concerts, tickets: the app as if in use
 npm test             # unit tests (aggregation + AI notes)
 ```
 
@@ -41,6 +42,10 @@ npm test             # unit tests (aggregation + AI notes)
 | `public/index.html` + `create.js` | Artist creates a test and uploads versions |
 | `public/listen.html` + `listen.js` | Fan blind-listening experience (mobile first) |
 | `public/dashboard.html` + `dashboard.js` | Artist dashboard with charts (canvas) |
+| `public/dash.css` + `public/present.js` | Dashboard layout (sections, sticky nav, two columns), motion, and the projector mode (live ranking race) |
+| `public/app.css` | The artist side (studio, dashboard) in the fan pages’ look: glow, eyebrow labels, gradient primary buttons. Moves into `style.css` with the tokens from #14 |
+| `public/index.html`, `login.html`, `feed.html`, `artist.html` (+ `nav.js`, `auth.js`, `feed.js`, `artist.js`, `account.css`, `landing.css`) | Landing, log in / sign up, listener feed, public artist profile with Follow, shared top nav. The server fills in link previews (`og:` tags) per track and artist |
+| `public/rewards-api.js`, `studio-rewards.js`, `check.*` | Rewards, artist side: ticket offers in the studio and the `/check` door page (spec: `docs/rewards-spec.md`; demo data until the API exists) |
 | `scripts/seed-demo.js` | Synthetic tracks + simulated fans for development and demo backup |
 | `data/` | `db.json` + uploaded audio (git-ignored) |
 
@@ -51,7 +56,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `POST` | `/api/tests` | `{artist, title, question?, versionCount, labels[]}` → `{id, adminKey}` |
 | `PUT` | `/api/tests/:id/versions/:i/audio?key=&duration=` | raw audio body |
 | `GET` | `/api/tests/:id` | public, blind test info for fans |
-| `POST` | `/api/tests/:id/sessions` | `{fanId, events:[{v,t,type}], reached:{v:sec}, favorite}`. One session per fan per test: `409` if this fan (id or `hm_fan` cookie) already sent one |
+| `POST` | `/api/tests/:id/sessions` | `{fanId, events:[{v,t,type}], reached:{v:sec}, ranking:[v,…]}` (every version once, best first; `favorite` = `ranking[0]`, old clients may send only `favorite`; `400` if not a permutation). One session per fan per test: `409` if this fan (id, `hm_fan` cookie or logged-in account, on any device) already sent one. `/results` and `/stats` add per version `avgRank`, `firsts`, `rankDist`, `borda`; `/stats` adds a Friedman test. Winner: most 1st places, ties by average rank, then completion |
 | `GET` | `/api/tests/:id/results?key=` | aggregated dashboard data |
 | `GET` | `/api/tests/:id/ai?key=` | producer notes (Claude, cached until new fans; `&refresh=1` to force) |
 | `GET` | `/api/tests/:id/stream?key=` | Server-Sent Events: `update` whenever a fan submits |
@@ -64,7 +69,11 @@ npm test             # unit tests (aggregation + AI notes)
 | `POST` | `/api/concerts/:id/reviews` | `{fanId, code, songs:{i:{score,tags}}, criteria, comment}`. `403` wrong code, `409` already reviewed |
 | `GET` | `/api/concerts/:id/results?key=` | setlist ranking, verdicts, show criteria, comments |
 | | `/api/auth/*`, `/api/me`, `/api/artists`, `/api/feed`, `/api/me/previews`, `PATCH /api/tests/:id`, `POST /api/tests/:id/start` | accounts, follows, feed and expiring previews: see [docs/accounts-spec.md](docs/accounts-spec.md). Demo accounts from the seed: `artist@demo.hm` / `fan@demo.hm`, password `demo1234` |
+| `GET` | `/api/tests/:id/listeners` | owner or `?key=`: followers who listened (by name), other listeners as counts |
 | `GET` | `/qr.svg?data=` | QR code as SVG, generated on our server (`lib/qr.js`, no outside service) |
+| | limits | 10 tests, 40 uploads and 5 sign-ups per hour per IP/account (`429`), 100 MB audio per test (`413`); env `LIMIT_*_PER_HOUR`, `MAX_TEST_MB`. Ready / viewer state / `/api/me` details in the spec |
+| | `/api/me/points`, `/api/rewards`, `/api/me/rewards`, `/api/rewards/:id/claim`, `/api/me/vouchers`, `/api/vouchers/:code/redeem` and `/cancel`, `/api/me/concerts` | points for serious reviews (scaled by a quality score), free-ticket offers and door vouchers: see [docs/rewards-spec.md](docs/rewards-spec.md). Demo: `fan@demo.hm` has 85 points, the ticket costs 100 |
+| `POST` | `/api/assistant/plans` · `GET /api/assistant/plans/:id` · `POST …/apply` · `POST …/discard` | **AI setup assistant** (artists): a prompt becomes a proposed plan (new preview, preview changes, show, ticket offer, bio) that the artist reviews on `/assistant` and applies. Uses DeepSeek when `DEEPSEEK_API_KEY` is set (model `DEEPSEEK_MODEL`, default `deepseek-flash`), otherwise a rule-based plan. Every action is validated on the server; 20 plans/hour per account |
 | `GET` | `/api/health` | `{ok:true}` for the host's health check |
 
 Pages: `/` create · `/t/:id` fan link · `/d/:id?key=…` private dashboard · `/live` create a show · `/c/:id` fan review of a show · `/cd/:id?key=…` show dashboard.
@@ -85,6 +94,8 @@ fly deploy
 ```
 
 Seed the deployed app for the demo: `BASE_URL=https://your-app.example npm run seed`.
+
+**Showcase data on the deploy:** set the variable `SEED_SHOWCASE=1` on the service (Railway → Variables) and redeploy. On start the server runs `scripts/seed-showcase.js` against itself once: 5 invented artists (`nora@demo.hm`, `kairo@demo.hm`, `mira@demo.hm`, `lanterns@demo.hm`, `ozon@demo.hm`), 160 listeners (`fan001@demo.hm` … `fan160@demo.hm`), all with password `demo1234`. It skips itself when the data is already there, so you can leave the variable on. Every artist, fan and review is simulated: present it as demo data.
 
 (Render's free plan has no persistent disk, so data disappears on every restart. Use it only with a paid disk.)
 

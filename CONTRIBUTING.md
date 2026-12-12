@@ -30,6 +30,16 @@ Copilot citește automat `.github/copilot-instructions.md` din repo, unde sunt r
 5. Deschizi PR cu `Part of #N` sau `Closes #N` și bifezi în issue ce ai terminat.
 6. Altcineva din echipă dă merge. Nu dăm push direct în `main`.
 
+## Reguli pe GitHub (setate în repo)
+- `main` e protejat: intră cod **doar prin PR**. Push direct, force push și ștergerea lui `main` sunt blocate.
+- PR-ul se poate da merge doar când verificarea **CI / test** e verde. Ea rulează singură la fiecare push în PR: verifică sintaxa, rulează `npm test`, pornește serverul și deschide paginile principale. Dacă e roșie, apeși pe „Details” ca să vezi de ce.
+- Nu e obligatoriu un approve, ca să nu ne blocăm unii pe alții la hackathon. GitHub cere totuși automat review de la cel care se ocupă de fișierele atinse (vezi `.github/CODEOWNERS`).
+- Merge-ul se face doar cu **Squash and merge**: un commit pe PR în `main`. Branch-ul se șterge singur după merge.
+- Dacă PR-ul rămâne în urmă față de `main`, apeși **Update branch** din PR.
+- În caz de urgență la demo, adminii pot da merge unui PR și cu CI roșu (bypass). Push direct în `main` rămâne blocat oricum.
+- Nu puneți chei sau parole în cod: GitHub blochează push-ul dacă găsește o cheie (secret scanning).
+- Regula pentru `main` e salvată în `.github/rulesets/protect-main.json`. O poți reimporta din Settings → Rules → Rulesets → New ruleset → Import a ruleset.
+
 ## Cine ce face
 | Persoană | Zonă |
 |---|---|

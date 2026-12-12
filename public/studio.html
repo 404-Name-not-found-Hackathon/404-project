@@ -1,13 +1,17 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="theme-color" content="#0b0b0f"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HypeMap Studio</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/studio.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22><circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23ff4d6d%22/></svg>">
+<link rel="stylesheet" href="/dropzone.css">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 </head>
-<body>
+<body class="app">
 <div class="wrap studio">
   <header class="st-top">
     <a class="brand" href="/"><span class="dot"></span>HYPEMAP <span class="muted small st-sub">Studio</span></a>
@@ -19,6 +23,7 @@
 
   <!-- not logged in -->
   <section id="auth" class="hidden">
+    <p class="eyebrow">For artists</p>
     <h1>Your studio</h1>
     <p class="lead">Upload previews, choose who can hear them and for how long, and see what fans think.</p>
     <div class="st-auth">
@@ -42,6 +47,7 @@
 
   <!-- logged in as listener -->
   <section id="notArtist" class="hidden panel">
+    <p class="eyebrow">Studio</p>
     <h2>The studio is for artists</h2>
     <p class="muted">You're logged in as a listener. Your previews from the artists you follow are in your feed.</p>
     <p><a class="btn" href="/feed">Go to my feed →</a></p>
@@ -51,9 +57,11 @@
   <section id="app" class="hidden">
     <div class="st-head">
       <div>
+        <p class="eyebrow">Studio</p>
         <h1 id="hello">Your previews</h1>
         <p class="muted" id="summary"></p>
       </div>
+      <a class="btn ghost" href="/assistant" id="aiBtn">✨ Set up with AI</a>
       <button id="newBtn" type="button">+ New preview</button>
     </div>
 
@@ -93,6 +101,37 @@
 
     <div id="list" class="st-list"></div>
 
+    <section id="rewards" class="st-rewards" aria-labelledby="rwTitle">
+      <div class="st-head">
+        <div>
+          <p class="eyebrow">Rewards</p>
+          <h2 id="rwTitle">Free tickets for your best reviewers</h2>
+          <p class="muted">Fans earn points for reviewing your tracks and shows. Offer tickets they can claim with points, and check them at the door.</p>
+        </div>
+        <button class="ghost" id="newOffer" type="button">+ New ticket offer</button>
+      </div>
+      <p id="rwDemo" class="demo-note hidden" role="note">Demo data: the rewards backend (#36) isn’t live yet, so offers and tickets here are examples saved in this browser.</p>
+
+      <form id="offerForm" class="panel hidden" novalidate>
+        <div class="vhead"><h3>New ticket offer</h3><button class="ghost small-btn" type="button" id="cancelOffer">Cancel</button></div>
+        <label for="oTitle">Title</label><input id="oTitle" type="text" maxlength="80" value="Free ticket" required>
+        <label for="oShow">For which show</label>
+        <select id="oShow"><option value="">No specific show</option></select>
+        <div class="row">
+          <div><label for="oCost">Cost in points</label><input id="oCost" type="number" min="20" max="1000" step="10" value="100" inputmode="numeric">
+            <p class="small muted" id="oCostHint"></p></div>
+          <div><label for="oStock">Tickets</label><input id="oStock" type="number" min="1" max="500" value="10" inputmode="numeric"></div>
+        </div>
+        <label for="oUntil">Can be claimed until (optional)</label><input id="oUntil" type="date">
+        <label for="oDesc">Note for fans (optional)</label><input id="oDesc" type="text" maxlength="140" placeholder="Guest list, show the QR at the door">
+        <p class="small err" id="oMsg" role="alert"></p>
+        <button type="submit" id="oGo">Publish offer</button>
+      </form>
+
+      <div id="offers" class="st-list"></div>
+      <p><a class="btn ghost" href="/check">🎟️ Open the door check →</a></p>
+    </section>
+
     <details class="panel st-profile">
       <summary><b>Profile</b> <span class="muted small">name and bio fans see</span></summary>
       <form id="profileForm">
@@ -105,6 +144,9 @@
   </section>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<script src="/rewards-api.js"></script>
 <script src="/studio.js"></script>
+<script src="/studio-rewards.js"></script>
+<script src="/dropzone.js"></script>
 </body>
 </html>
