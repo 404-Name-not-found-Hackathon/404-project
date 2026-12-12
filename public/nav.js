@@ -25,6 +25,7 @@
         ? `${link('/studio', 'Studio')}${link(`/a/${me.id}`, 'My profile')}<button type="button" class="nav-out ghost" id="navOut">Log out</button>${meAv(me, '/studio#profile')}`
         : `${link('/feed', 'Feed')}<button type="button" class="nav-out ghost" id="navOut">Log out</button>${meAv(me, '/feed#me')}`;
     nav.innerHTML = `<a class="nav-brand" href="${me ? (me.role === 'artist' ? '/studio' : '/feed') : '/'}"><span class="dot"></span>HYPEMAP</a><div class="nav-links">${right}</div>`;
+    { const feedLink = me && me.role !== 'artist' && nav.querySelector('.nav-links a[href="/feed"]'); if (feedLink) feedLink.insertAdjacentHTML('afterend', link('/rewards', 'Rewards', 'data-rw-badge')); } // REWARDS(#37): Rewards link + balance badge, listeners only
     const out = document.getElementById('navOut');
     if (out) out.onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
   }

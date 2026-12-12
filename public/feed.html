@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/account.css">
+<link rel="stylesheet" href="/rewards.css"><!-- REWARDS(#37) -->
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
@@ -16,6 +17,7 @@
   <p class="eyebrow">Your feed</p>
   <h1 id="hello">Previews for you</h1>
   <p class="lead">Unreleased tracks from the artists you follow. Some lock after the first fans, so don’t wait.</p>
+  <p><a class="rw-link" href="/rewards">Your rewards and free tickets</a></p><!-- REWARDS(#37) -->
   <div class="me-row hidden" id="me"><span id="meAv"></span>
     <div><button type="button" class="ghost small-btn" id="meAvBtn">Add a profile photo</button>
       <button type="button" class="ghost small-btn hidden" id="meAvDel">Remove</button></div></div>
@@ -30,6 +32,8 @@
 </div>
 <script src="/avatar.js"></script>
 <script src="/nav.js"></script>
+<script src="/rewards-fan-api.js"></script><!-- REWARDS(#37) -->
+<script src="/rewards-ui.js"></script><!-- REWARDS(#37) -->
 <script src="/feed.js"></script>
 <script src="/chat.js" defer></script>
 </body>
