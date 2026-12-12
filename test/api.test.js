@@ -10,10 +10,24 @@ const PORT = 4100 + Math.floor(Math.random() * 800);
 const BASE = `http://127.0.0.1:${PORT}`;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hypemap-test-'));
 let server;
+// Fake DeepSeek API for the assistant tests: answers with whatever plan the test put in `mockPlan`
+const http = require('node:http');
+const MOCK_PORT = PORT + 1000;
+let mockPlan = { summary: 'ok', actions: [] }, mockFail = false, mockCalls = 0;
+const mock = http.createServer((req, res) => {
+  let body = ''; req.on('data', c => { body += c; });
+  req.on('end', () => {
+    mockCalls++;
+    if (mockFail) { res.writeHead(500); return res.end('down'); }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(mockPlan) }, finish_reason: 'stop' }] }));
+  });
+}).listen(MOCK_PORT, '127.0.0.1');
+test.after(() => mock.close());
 
 test.before(async () => {
   server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')],
-    { env: { ...process.env, PORT: String(PORT), DATA_DIR, MAX_TEST_MB: '1' }, stdio: 'ignore' });
+    { env: { ...process.env, PORT: String(PORT), DATA_DIR, MAX_TEST_MB: '1', DEEPSEEK_API_KEY: 'test-key', DEEPSEEK_BASE_URL: `http://127.0.0.1:${MOCK_PORT}` }, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) {
     try { if ((await fetch(`${BASE}/api/health`)).ok) return; } catch {}
     await new Promise(r => setTimeout(r, 100));
@@ -545,4 +559,49 @@ test('dev points route only works locally outside production', async () => {
   assert.strictEqual(r.status, 200); assert.strictEqual((await r.json()).balance, 85);
   const out = await fetch(`${BASE}/api/dev/points`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' }, body: JSON.stringify({ email: fan.email, points: 5 }) });
   assert.strictEqual(out.status, 404);
+});
+
+// ---------- #46 AI setup assistant ----------
+test('assistant: plan, edit, apply once, owner only, show linked to its tickets', async () => {
+  const art = await signup('artist', 'AI Artist'), fan = await signup('listener'), other = await signup('artist');
+  assert.strictEqual((await as(fan.cookie, '/api/assistant/plans', 'POST', { prompt: 'set things up' })).status, 403);
+  assert.strictEqual((await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'hi' })).status, 400);
+  mockPlan = { summary: 'Test your single and reward fans', questions: ['Which date?'], actions: [
+    { type: 'create_preview', ref: 'p1', title: 'Neon Rain', versions: 3, labels: ['Original', 'Radio', 'Acoustic'], visibility: 'followers', maxListens: 300, why: 'w' },
+    { type: 'create_concert', ref: 'c1', venue: 'Hala 7', date: '20 Dec', setlist: ['Neon Rain', 'Glass Heart'], why: 'w' },
+    { type: 'create_reward', title: 'Free ticket', cost: 100, stock: 10, concertRef: 'c1', why: 'w' },
+    { type: 'update_profile', bio: 'Synth-pop from București', why: 'w' },
+  ] };
+  const r = await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'I have 3 mixes of Neon Rain, followers only, 300 listens, Hala 7, 10 tickets' });
+  assert.strictEqual(r.status, 201);
+  const plan = await r.json();
+  assert.strictEqual(plan.source, 'deepseek'); assert.strictEqual(plan.status, 'draft'); assert.strictEqual(plan.actions.length, 4);
+  assert.strictEqual(plan.url, `/assistant?plan=${plan.id}`);
+  assert.strictEqual((await as(other.cookie, `/api/assistant/plans/${plan.id}`)).status, 404, 'not your plan');
+  assert.strictEqual((await as(other.cookie, `/api/assistant/plans/${plan.id}/apply`, 'POST', {})).status, 404);
+  // the artist unticks the bio and edits the listen limit (an out-of-range edit gets clamped)
+  const edited = plan.actions.map(a => a.type === 'update_profile' ? { ...a, include: false } : a.type === 'create_preview' ? { ...a, maxListens: 999999 } : a);
+  const ap = await (await as(art.cookie, `/api/assistant/plans/${plan.id}/apply`, 'POST', { actions: edited })).json();
+  assert.strictEqual(ap.status, 'applied'); assert.strictEqual(ap.results.length, 3); assert.ok(ap.results.every(x => x.ok));
+  const mine = await (await as(art.cookie, '/api/me/previews')).json();
+  const pv = mine.find(x => x.title === 'Neon Rain');
+  assert.strictEqual(pv.visibility, 'followers'); assert.strictEqual(pv.maxListens, 10000); assert.strictEqual(pv.ready, false, 'audio still to upload');
+  const shows = await (await as(art.cookie, '/api/me/concerts')).json();
+  const rewards = await (await as(art.cookie, '/api/me/rewards')).json();
+  assert.strictEqual(rewards[0].concert.id, shows[0].id, 'ticket linked to the new show');
+  assert.strictEqual((await (await as(art.cookie, '/api/me')).json()).user.bio, '', 'untick = not applied');
+  assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${plan.id}/apply`, 'POST', {})).status, 409, 'applied once');
+});
+
+test('assistant: falls back to rules when DeepSeek is down; discard changes nothing', async () => {
+  const art = await signup('artist');
+  mockFail = true;
+  const plan = await (await as(art.cookie, '/api/assistant/plans', 'POST', { prompt: 'Test 2 versions of "Glass Heart", only my followers, 50 listens' })).json();
+  mockFail = false;
+  assert.strictEqual(plan.source, 'rules'); assert.ok(plan.error);
+  assert.strictEqual(plan.actions[0].title, 'Glass Heart'); assert.strictEqual(plan.actions[0].maxListens, 50);
+  const d = await (await as(art.cookie, `/api/assistant/plans/${plan.id}/discard`, 'POST', {})).json();
+  assert.strictEqual(d.status, 'discarded');
+  assert.strictEqual((await (await as(art.cookie, '/api/me/previews')).json()).length, 0);
+  assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${plan.id}/apply`, 'POST', {})).status, 409);
 });
