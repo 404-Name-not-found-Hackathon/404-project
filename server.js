@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { aggregate } = require('./lib/aggregate');
+const { producerNotes } = require('./lib/ai');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -24,6 +25,13 @@ function save() {
   fs.renameSync(tmp, DB_FILE);
 }
 const newId = (n = 6) => crypto.randomBytes(n).toString('base64url');
+
+// ---------- live updates (Server-Sent Events) for open dashboards ----------
+const streams = new Map(); // testId -> Set<res>
+function broadcast(testId) {
+  for (const res of streams.get(testId) || []) res.write(`event: update\ndata: ${db.sessions[testId].length}\n\n`);
+}
+const aiCache = new Map(); // testId -> { sessions, result }
 
 // ---------- helpers ----------
 const MIME = {
@@ -184,6 +192,7 @@ async function handle(req, res) {
     db.sessions[test.id].push({ id: newId(), at: Date.now(), fanId, events, reached, favorite,
       fan: String(b.fan || '').slice(0, 60) });
     save();
+    broadcast(test.id);
     res.setHeader('Set-Cookie', fanCookie(fanId));
     return send(res, 201, { ok: true });
   }
@@ -213,6 +222,29 @@ async function handle(req, res) {
     const test = db.tests[m[1]]; requireAdmin(test, url);
     return send(res, 200, { test: { ...publicTest(test), labels: test.versions.map(v => v.label) },
       ...aggregate(test, db.sessions[test.id] || []) });
+  }
+
+  // Producer notes written by Claude (cached until new fans arrive). ?refresh=1 forces a new call.
+  if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/ai$/.exec(p))) {
+    const test = db.tests[m[1]]; requireAdmin(test, url);
+    const sessions = db.sessions[test.id] || [];
+    const cached = aiCache.get(test.id);
+    if (cached && cached.sessions === sessions.length && !url.searchParams.get('refresh')) return send(res, 200, cached.result);
+    const result = await producerNotes(test, aggregate(test, sessions));
+    aiCache.set(test.id, { sessions: sessions.length, result });
+    return send(res, 200, result);
+  }
+
+  // Live stream: dashboard gets an `update` event whenever a fan submits.
+  if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/stream$/.exec(p))) {
+    const test = db.tests[m[1]]; requireAdmin(test, url);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.write('retry: 3000\n\n');
+    if (!streams.has(test.id)) streams.set(test.id, new Set());
+    streams.get(test.id).add(res);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    req.on('close', () => { clearInterval(ping); streams.get(test.id).delete(res); });
+    return;
   }
 
   if (req.method === 'GET' && (m = /^\/audio\/([\w.-]+)$/.exec(p))) return serveFile(req, res, path.join(UPLOAD_DIR, m[1]));
