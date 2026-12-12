@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const testId = location.pathname.split('/').pop();
 const key = new URLSearchParams(location.search).get('key') || '';
-const q = `key=${encodeURIComponent(key)}${new URLSearchParams(location.search).get('all') === '1' ? '&all=1' : ''}`; // all=1: include reviews we don't trust
+const q = `key=${encodeURIComponent(key)}${new URLSearchParams(location.search).get('all') === '1' ? '&all=1' : ''}${(() => { const w = new URLSearchParams(location.search).get('who'); return w ? `&who=${encodeURIComponent(w)}` : ''; })()}`; // all=1: include reviews we don't trust; who=: one kind of listener (audience.js)
 const audio = $('audio');
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

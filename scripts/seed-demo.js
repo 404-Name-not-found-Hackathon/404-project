@@ -1,5 +1,6 @@
 // Creates a demo test (3 lo-fi versions, no melody) with ~40 simulated fans who tap, rate and comment,
-// plus a demo concert with reviews.
+// plus a demo concert with reviews. The same 40 fans reviewed six earlier previews (other genres, released
+// versions), so the dashboard's "Who's listening" has track records: hitmakers, mavericks, genre ears.
 // Usage: start the server (`npm start`), then: `npm run seed`  (or BASE_URL=https://... npm run seed)
 const { makeBeat } = require('./demo-audio');
 const BASE = process.env.BASE_URL || 'http://localhost:3000';
@@ -28,9 +29,53 @@ const profile = [
     notes: [[18, 24, 'repetitive', 'where did the drums go'], [19, 25, 'boring', 'lost me here'], [7, 11, 'vibe', 'nice start']] },
 ];
 
+// The demo fans: who they are as listeners (lib/listeners.js should find this out from what they do)
+const GENRE_OF = ['lo-fi', 'electronic', 'rock', 'hip-hop', 'pop'];
+const persona = f => ({ type: f % 10 < 2 ? 'hitmaker' : f % 10 === 2 ? 'maverick' : 'balanced', genre: GENRE_OF[f % 5] });
+const fanIdOf = f => `seed-fan-${String(f).padStart(3, '0')}`;
+
+// Earlier previews: genre, labels, how good each version really is, and the one that came out (the best)
+const HISTORY = [
+  { title: 'Neon Streets', genres: ['rock', 'indie'], labels: ['Live drums', 'Programmed', 'Stripped'], q: [0.55, 0.45, 0.3], released: 0 },
+  { title: 'Run It Back', genres: ['hip-hop', 'trap'], labels: ['Hard 808', 'Soft keys', 'Double time'], q: [0.45, 0.3, 0.55], released: 2 },
+  { title: 'Static Love', genres: ['electronic', 'synth-pop'], labels: ['Club edit', 'Radio edit', 'Ambient'], q: [0.45, 0.55, 0.3], released: 1 },
+  { title: 'Paper Hearts', genres: ['pop'], labels: ['Piano', 'Full band', 'Acoustic'], q: [0.55, 0.5, 0.3], released: 0 },
+  { title: 'Night Bus', genres: ['lo-fi'], labels: ['Vinyl crackle', 'Clean', 'Rain'], q: [0.4, 0.5, 0.45], released: 1 },
+  { title: 'Glow', genres: ['electronic', 'house'], labels: ['Four on the floor', 'Breakbeat', 'Half time'], q: [0.5, 0.35, 0.45], released: 0 },
+];
+const HDUR = 20;
+async function seedHistory(artistCookie) {
+  for (const h of HISTORY) {
+    const t = await (await json('/api/tests', 'POST', { title: h.title, versionCount: 3, labels: h.labels, genres: h.genres, visibility: 'link' }, artistCookie)).json();
+    for (let v = 0; v < 3; v++)
+      await fetch(`${BASE}/api/tests/${t.id}/versions/${v}/audio?key=${t.adminKey}&duration=${HDUR}`,
+        { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.from(makeBeat(v, { seconds: HDUR })) });
+    const worst = h.q.indexOf(Math.min(...h.q));
+    for (let f = 0; f < 40; f++) {
+      const p = persona(f), mine = h.genres.includes(p.genre);
+      if (!mine && Math.random() < 0.6) continue; // people mostly review what they listen to
+      // what they pick: hitmakers hear the real winner, mavericks go for what nobody else likes, the rest are noisy
+      const score = h.q.map((q, v) => q + rnd(-0.45, 0.45) + (p.type === 'hitmaker' && v === h.released ? 0.6 : 0) + (p.type === 'maverick' && v === worst ? 0.8 : 0));
+      const ranking = [0, 1, 2].sort((a, b) => score[b] - score[a]);
+      // how much they enjoy it: their own genre gets full listens, love taps and good ratings
+      const like = mine ? rnd(0.8, 1) : rnd(0.3, 0.65);
+      const reached = {}, events = [], ratings = {};
+      for (let v = 0; v < 3; v++) {
+        reached[v] = Math.min(HDUR, HDUR * (like + rnd(-0.1, 0.1)));
+        for (let k = 0; k < Math.round(like * 4); k++) events.push({ v, t: rnd(1, reached[v]), type: 'love' });
+        if (like < 0.6) events.push({ v, t: rnd(1, reached[v]), type: 'drop' });
+        ratings[v] = { hook: clamp(1 + like * 4 + rnd(-0.6, 0.6)), vocals: clamp(1 + like * 4 + rnd(-0.8, 0.8)), production: clamp(1 + like * 4 + rnd(-0.6, 0.6)), vibe: clamp(1 + like * 4 + rnd(-0.5, 0.5)) };
+      }
+      await json(`/api/tests/${t.id}/start`, 'POST', { fanId: fanIdOf(f), startedAgoSec: Object.values(reached).reduce((a, b) => a + b, 0) + 20 });
+      await json(`/api/tests/${t.id}/sessions`, 'POST', { events, reached, ranking, ratings, fanId: fanIdOf(f) });
+    }
+    await json(`/api/tests/${t.id}/release?key=${t.adminKey}`, 'POST', { version: h.released });
+  }
+}
+
 async function seedTest(artistCookie) {
   const t = await (await json('/api/tests', 'POST', { artist: 'Demo Artist', title: 'Midnight Signal', versionCount: 3,
-    labels: ['Original mix', 'Shorter intro', 'Alt chorus'], maxListens: 50, visibility: 'link' }, artistCookie)).json();
+    labels: ['Original mix', 'Shorter intro', 'Alt chorus'], genres: ['lo-fi', 'electronic'], maxListens: 50, visibility: 'link' }, artistCookie)).json();
   for (let v = 0; v < 3; v++)
     await fetch(`${BASE}/api/tests/${t.id}/versions/${v}/audio?key=${t.adminKey}&duration=${DUR}`,
       { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.from(makeBeat(v, { seconds: DUR })) });
@@ -45,11 +90,15 @@ async function seedTest(artistCookie) {
       if (Math.random() < 0.85) ratings[v] = Object.fromEntries(Object.entries(p.rate).map(([k, m]) => [k, clamp(m + severity + rnd(-0.9, 0.9))]));
       if (Math.random() < 0.35) { const [a, b, tag, text] = pick(p.notes); const tt = rnd(a, b); if (tt < end) notes.push({ v, t: tt, tag, text }); }
     });
-    const x = Math.random();
-    const favorite = x < profile[0].vote ? 0 : x < profile[0].vote + profile[1].vote ? 1 : 2;
+    const x = Math.random(), who = persona(f);
+    let favorite = x < profile[0].vote ? 0 : x < profile[0].vote + profile[1].vote ? 1 : 2;
+    // hitmakers hear it: Shorter intro; mavericks like the slow original; electronic ears lean to the alt chorus
+    if (who.type === 'hitmaker' && Math.random() < 0.85) favorite = 1;
+    else if (who.type === 'maverick' && Math.random() < 0.7) favorite = 0;
+    else if (who.genre === 'electronic' && Math.random() < 0.5) favorite = 2;
     // full order (best first): the favourite, then the rest by how much fans like them, with some noise
     const ranking = [favorite, ...[0, 1, 2].filter(v => v !== favorite).sort((a, b) => (profile[b].vote + rnd(-0.3, 0.3)) - (profile[a].vote + rnd(-0.3, 0.3)))];
-    const fanId = `seed-fan-${t.id}-${f}`;
+    const fanId = fanIdOf(f);
     // counts the listen (40 of 50); the demo fans pressed play as long ago as they listened (a local seed may say so)
     await json(`/api/tests/${t.id}/start`, 'POST', { fanId, startedAgoSec: Object.values(reached).reduce((a, b) => a + b, 0) + 20 });
     await json(`/api/tests/${t.id}/sessions`, 'POST', { events, reached, ranking, ratings, notes, fanId });
@@ -104,6 +153,7 @@ async function main() {
   const fan = await account('fan@demo.hm', 'Demo Fan', 'listener');
   const me = await (await json('/api/me', 'GET', undefined, artist)).json();
   await json(`/api/artists/${me.user.id}/follow`, 'POST', {}, fan);
+  await seedHistory(artist);
   const ms = await seedTest(artist);
   // the demo fan reviewed it seriously with "Shorter intro" first: release that version on the dashboard and they get "You called it"
   const mine = 'seed-demo-fan-0001', heard = { 0: DUR, 1: DUR, 2: DUR - 6 };

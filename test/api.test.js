@@ -883,3 +883,32 @@ test('segments: followers vs new listeners; the owner dashboard gets playable si
   assert.match(url, /^\/audio\/.+\?t=/, 'signed for this dashboard');
   assert.strictEqual((await fetch(`${BASE}${url}`)).status, 200, 'plays without being logged in (key link)');
 });
+
+test('listeners: hitmakers and mavericks across previews, ?who= lens on results and stats, preview genres', async () => {
+  const tests = [];
+  for (let i = 0; i < 5; i++) tests.push(await readyTest());
+  const g = await fetch(`${BASE}/api/tests/${tests[0].id}/genres?key=${tests[0].adminKey}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ genres: ['rock'] }) });
+  assert.strictEqual(g.status, 200); assert.deepStrictEqual((await g.json()).genres, ['rock']);
+  const bad = await fetch(`${BASE}/api/tests/${tests[0].id}/genres?key=${tests[0].adminKey}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ genres: ['polka'] }) });
+  assert.strictEqual(bad.status, 400);
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${tests[0].id}/genres?key=nope`, { method: 'PUT', body: '{}' })).status, 404);
+  const send = (t, fanId, ranking) => post(`/api/tests/${t.id}/sessions`, { fanId, events: [{ v: 0, t: 5, type: 'love' }], reached: { 0: 60, 1: 60, 2: 60 }, ranking });
+  for (const [i, t] of tests.entries()) {
+    for (let c = 0; c < 5; c++) await send(t, `lens-crowd-000${c}`, (c + i) % 3 === 0 ? [1, 0, 2] : [0, 1, 2]);
+    await send(t, 'lens-hit-0001', [0, 1, 2]);
+    await send(t, 'lens-mav-0001', [2, 1, 0]);
+  }
+  const last = tests[4], k = `key=${last.adminKey}`;
+  const rep = await (await fetch(`${BASE}/api/tests/${last.id}/audience?${k}`)).json();
+  assert.strictEqual(rep.total, 7);
+  assert.ok(rep.mix.hitmaker >= 1 && rep.mix.maverick >= 1, JSON.stringify(rep.mix));
+  assert.strictEqual(rep.voices[0].archetype, 'hitmaker');
+  assert.strictEqual(rep.forecast.winner, 0);
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${last.id}/audience`)).status, 404, 'needs the key');
+  const res = await (await fetch(`${BASE}/api/tests/${last.id}/results?${k}&who=hitmaker`)).json();
+  assert.strictEqual(res.lens.who, 'hitmaker'); assert.strictEqual(res.totalVotes, rep.mix.hitmaker);
+  const st = await (await fetch(`${BASE}/api/tests/${last.id}/stats?${k}&who=maverick`)).json();
+  assert.strictEqual(st.lens.n, rep.mix.maverick);
+  const plain = await (await fetch(`${BASE}/api/tests/${last.id}/results?${k}&who=boss`)).json();
+  assert.strictEqual(plain.lens, null); assert.strictEqual(plain.totalVotes, 7);
+});

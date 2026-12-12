@@ -9,6 +9,7 @@ const { aggregate } = require('./lib/aggregate');
 const { producerNotes } = require('./lib/ai');
 const { analyze, fanReveal, CRITERIA, criteriaFor } = require('./lib/analysis');
 const G = require('./lib/genres');
+const L = require('./lib/listeners');
 const { analyzeConcert, SHOW_CRITERIA, SONG_TAGS } = require('./lib/concert');
 const A = require('./lib/accounts');
 const RW = require('./lib/rewards');
@@ -73,7 +74,9 @@ function overLimit(kind, req, me) {
   return false;
 }
 const tooMany = (res, what) => send(res, 429, { error: `Too many ${what} from here. Try again in an hour.`, rateLimited: true });
+let dbVersion = 0; // bumps on every save, so cached listener profiles know when to rebuild
 function save() {
+  dbVersion++;
   const tmp = DB_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
   fs.renameSync(tmp, DB_FILE);
@@ -127,6 +130,36 @@ const seedAllowed = req => !(process.env.NODE_ENV === 'production' && process.en
 const trustOf = s => (s.trust ? s.trust.score : s.quality ? s.quality.score : 1);
 const trusted = sessions => sessions.filter(s => trustOf(s) >= TRUST_MIN);
 const aiCache = new Map(); // testId -> { sessions, result }
+
+// Listener profiles (lib/listeners.js): built from every preview except the one being analysed, cached per save
+const profileCache = new Map();
+function profilesFor(exclude) {
+  const k = `${dbVersion}|${exclude || ''}`;
+  if (!profileCache.has(k)) {
+    if (profileCache.size > 30) profileCache.clear();
+    profileCache.set(k, L.buildProfiles({ tests: db.tests, sessions: db.sessions, users: db.users, follows: db.follows, trustOf, trustMin: TRUST_MIN, exclude }));
+  }
+  return profileCache.get(k);
+}
+// who follows the artist, and how many of the artist's other previews each listener reviewed (trusted)
+function lensCtx(test) {
+  const other = new Map();
+  for (const t of Object.values(db.tests)) {
+    if (t.id === test.id || !test.ownerId || t.ownerId !== test.ownerId) continue;
+    for (const x of trusted(db.sessions[t.id] || [])) { const k = L.keyOf(x); if (k) other.set(k, (other.get(k) || 0) + 1); }
+  }
+  return { profiles: profilesFor(test.id), isFollower: x => (x.follower != null ? x.follower : !!(x.userId && test.ownerId && follows(x.userId, test.ownerId))),
+    reviewsOfArtist: k => other.get(k) || 0 };
+}
+const genreLabels = Object.fromEntries(G.GENRES.map(g => [g.key, g.label]));
+// ?who=hitmaker|maverick|balanced|new|superfan|genre:<key> narrows the dashboard to one kind of listener
+function applyLens(test, sessions, url) {
+  const who = url.searchParams.get('who');
+  if (!L.validLens(who, G.KEYS)) return { sessions, lens: null };
+  const ctx = lensCtx(test), list = L.lensFilter(sessions, ctx.profiles, who, ctx);
+  const a = L.ARCHETYPES[who], label = a ? `${a.emoji} ${a.label}` : who === 'superfan' ? '💛 Superfans' : `🎼 ${genreLabels[who.slice(6)]} ears`;
+  return { sessions: list, lens: { who, label, n: list.length, of: sessions.length } };
+}
 
 // ---------- helpers ----------
 const MIME = {
@@ -239,7 +272,7 @@ function previewJson(t) {
   return { id: t.id, title: t.title, artistId: t.ownerId || null, artistName: owner ? owner.name : t.artist, artistAvatar: avatarUrl(owner),
     versions: t.versions.length, listens, maxListens: max, listensLeft: max == null ? null : Math.max(0, max - listens),
     expired: isExpired(t), ready: isReady(t), visibility: t.visibility || 'link', publishedAt: t.publishedAt || t.createdAt,
-    criteria: criteriaFor(t).map(c => c.key) };
+    criteria: criteriaFor(t).map(c => c.key), genres: L.testGenres(t, db.users) };
 }
 // What this viewer can do with a preview, before they press play: { canListen, reason }
 // reason: 'not-ready' | 'login' | 'not-following' | 'expired' | null. Someone who already started can always finish.
@@ -329,6 +362,8 @@ function createTest(me, b) {
   if (b.visibility != null && !['link', 'followers'].includes(b.visibility)) return R(400, { error: "visibility must be 'link' or 'followers'" });
   const cr = b.criteria == null ? { ok: true, value: DEFAULT_CRITERIA } : parseCriteria(b.criteria);
   if (!cr.ok) return R(400, { error: CRITERIA_ERROR });
+  const gs = b.genres == null ? { ok: true, value: null } : G.parseGenres(b.genres, 'artist');
+  if (!gs.ok) return R(400, { error: gs.error });
   const test = {
     id: newId(), adminKey: newId(12), title, artist,
     question: String(b.question || 'Which version would you add to your playlist?').slice(0, 200),
@@ -337,6 +372,7 @@ function createTest(me, b) {
     ownerId: asArtist ? me.id : null, visibility: asArtist ? (b.visibility || 'link') : 'link',
     maxListens: asArtist ? ml.value : null, listens: [], publishedAt: Date.now(), criteria: cr.value,
   };
+  if (gs.value && gs.value.length) test.genres = gs.value; // else the artist's profile genres
   test.artist = finalArtist;
   db.tests[test.id] = test; db.sessions[test.id] = []; save();
   return R(201, { id: test.id, adminKey: test.adminKey });
@@ -747,8 +783,8 @@ async function handle(req, res) {
   // Statistics for the artist: rater-corrected ratings with CIs, significance tests, notes + sentiment
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/stats$/.exec(p))) {
     const test = db.tests[m[1]]; requireAdmin(test, url, me);
-    const all = db.sessions[test.id] || [];
-    return send(res, 200, analyze(test, url.searchParams.get('all') === '1' ? all : trusted(all)));
+    const all = db.sessions[test.id] || [], { sessions, lens } = applyLens(test, url.searchParams.get('all') === '1' ? all : trusted(all), url);
+    return send(res, 200, { ...analyze(test, sessions), lens });
   }
 
   // Delete a test (artist only): removes its sessions and audio files
@@ -977,6 +1013,7 @@ async function handle(req, res) {
     if (b.visibility != null) { if (!['link', 'followers'].includes(b.visibility)) return send(res, 400, { error: "visibility must be 'link' or 'followers'" }); t.visibility = b.visibility; }
     if (b.title != null) { const title = String(b.title).trim().slice(0, 120); if (!title) return send(res, 400, { error: 'Title cannot be empty' }); t.title = title; }
     if (b.criteria != null) { const cr = parseCriteria(b.criteria); if (!cr.ok) return send(res, 400, { error: CRITERIA_ERROR }); t.criteria = cr.value; }
+    if (b.genres != null) { const g = G.parseGenres(b.genres, 'artist'); if (!g.ok) return send(res, 400, { error: g.error }); t.genres = g.value; }
     save();
     return send(res, 200, previewJson(t));
   }
@@ -1290,15 +1327,35 @@ async function handle(req, res) {
     const test = db.tests[m[1]]; requireAdmin(test, url, me);
     // Statistics use only the reviews we trust; ?all=1 shows everything. `trust` explains what was left out.
     const all = db.sessions[test.id] || [], ok = trusted(all), showAll = url.searchParams.get('all') === '1';
+    const { sessions: shown, lens } = applyLens(test, showAll ? all : ok, url);
     const why = {}; for (const x of all) if (trustOf(x) < TRUST_MIN) for (const f of (x.trust || x.quality || { flags: [] }).flags) why[f] = (why[f] || 0) + 1;
     // the dashboard plays every version (the artist's own audio, signed for this dashboard), with the song sections
     const pt = publicTest(test);
     pt.versions = pt.versions.map((v, i) => { const f = test.versions[i].file;
       return { ...v, sections: test.versions[i].sections || [], audioUrl: !f ? null : test.ownerId ? `/audio/${f}?t=${A.signAudio(AUDIO_SECRET, f, `admin:${test.id}`)}` : `/audio/${f}` }; });
-    return send(res, 200, { test: { ...pt, labels: test.versions.map(v => v.label), released: test.released || null },
-      segments: segmentsOf(test, showAll ? all : ok),
-      ...aggregate(test, showAll ? all : ok),
+    return send(res, 200, { test: { ...pt, labels: test.versions.map(v => v.label), released: test.released || null, genres: L.testGenres(test, db.users) },
+      segments: segmentsOf(test, shown), lens,
+      ...aggregate(test, shown),
       trust: { total: all.length, authentic: ok.length, excluded: all.length - ok.length, share: all.length ? Math.round(100 * ok.length / all.length) : 100, why, showingAll: showAll } });
+  }
+
+  // Who is listening: archetypes (hitmakers, mavericks…), genre ears, the hit forecast, top voices (lib/listeners.js)
+  if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/audience$/.exec(p))) {
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
+    const all = db.sessions[test.id] || [], ctx = lensCtx(test);
+    const report = L.lensReport({ test, sessions: url.searchParams.get('all') === '1' ? all : trusted(all), profiles: ctx.profiles, users: db.users,
+      isFollower: ctx.isFollower, reviewsOfArtist: ctx.reviewsOfArtist, genreLabels });
+    return send(res, 200, { ...report, labels: test.versions.map(v => v.label), trackGenres: L.testGenres(test, db.users),
+      ownGenres: !!(test.genres && test.genres.length), allGenres: G.GENRES });
+  }
+  // The genres of one preview (else the artist's profile genres are used): { genres: [...] } (up to 3, [] = back to the profile's)
+  if (req.method === 'PUT' && (m = /^\/api\/tests\/([\w-]+)\/genres$/.exec(p))) {
+    const test = db.tests[m[1]]; requireAdmin(test, url, me);
+    const g = G.parseGenres((await readJson(req)).genres, 'artist');
+    if (!g.ok) return send(res, 400, { error: g.error });
+    if (g.value.length) test.genres = g.value; else delete test.genres;
+    save();
+    return send(res, 200, { genres: L.testGenres(test, db.users), own: !!test.genres });
   }
 
   // Producer notes written by Claude (cached until new fans arrive). ?refresh=1 forces a new call.
