@@ -54,3 +54,10 @@
 .qr-overlay p { margin: 0; font-size: 22px; font-weight: 800; }
 .qr-overlay .muted { color: #666; font-size: 14px; font-weight: 500; }
 @media (max-width: 600px) { .share-panel { grid-template-columns: 1fr; } .share-qr img { width: 180px; height: 180px; } }
+
+/* fan ranking: share of fans who put each version 1st / 2nd / 3rd */
+.rlist { display: grid; gap: 14px; }
+.rbar { display: flex; height: 26px; border-radius: 8px; overflow: hidden; background: var(--line); }
+.rbar span { display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.rlegend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.rlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
