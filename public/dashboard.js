@@ -225,6 +225,8 @@ window.addEventListener('resize', () => data && render());
 // Owner only: how many listens this preview has left (docs/accounts-spec.md). Quietly skipped otherwise.
 async function loadLimit() {
   try {
+    const who = await (await fetch('/api/me', { credentials: 'same-origin' })).json();
+    if (!who.user || who.user.role !== 'artist') return; // logged out or not an artist: nothing to show, no 401 in the console
     const r = await fetch('/api/me/previews', { credentials: 'same-origin' });
     if (!r.ok) return;
     const p = (await r.json()).find(x => x.id === testId); if (!p) return;

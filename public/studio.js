@@ -19,7 +19,7 @@ function toast(msg) {
 async function boot() {
   const r = await api('/api/me');
   ['auth', 'notArtist', 'app', 'nav'].forEach(id => show(id, false));
-  if (!r.ok) return show('auth');
+  if (!r.ok || !r.data.user) return show('auth');
   me = r.data.user;
   show('nav');
   if (me.role !== 'artist') { $('profileLink').classList.add('hidden'); return show('notArtist'); }
