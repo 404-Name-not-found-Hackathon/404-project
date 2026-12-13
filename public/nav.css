@@ -66,3 +66,5 @@ body .hn .hn-me:hover, .hn.menu-open .hn-me { border-color: #4a4a5a !important; 
 }
 @media (max-width: 380px) { .hn-login { padding: 0 8px; } .hn .hn-brand { font-size: 15px; } }
 @media (prefers-reduced-motion: reduce) { .hn-menu { animation: none; } .topnav.hn, .hn-caret { transition: none; } }
+/* the smallest phones (320 px): brand + Log in + Sign up still fit in one row */
+@media (max-width: 340px) { .topnav.hn { padding-left: 8px; padding-right: 8px; } .hn .hn-brand { font-size: 13px; letter-spacing: .04em; } .hn-right { gap: 4px; } .hn-cta { padding: 0 12px; } .hn-login { padding: 0 6px; } }
