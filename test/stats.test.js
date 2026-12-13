@@ -69,12 +69,13 @@ test('analysis: too few fans is not called significant', () => {
   assert.ok(r.findings[0].includes('not significant'));
 });
 
-test('fan reveal gives the vote split and a badge', () => {
+test('fan reveal shows only the fan\'s own review, no crowd numbers', () => {
   const all = fans(10), me = all[1];
   const r = fanReveal(T, all, me);
-  assert.strictEqual(r.total, 10); assert.strictEqual(r.myPick, 1); near(r.agree, 0.8);
-  assert.strictEqual(r.badge.name, 'Hitmaker ear');
-  assert.strictEqual(r.versions[1].label, 'B');
+  assert.strictEqual(r.myPick, 1); assert.strictEqual(r.versions[1].label, 'B');
+  for (const k of ['total', 'agree', 'crowdRanking', 'fanNumber', 'badge']) assert.ok(!(k in r), k);
+  for (const v of r.versions) assert.deepStrictEqual(Object.keys(v).sort(), ['idx', 'label']);
+  assert.ok(Array.isArray(r.traits));
 });
 
 test('concert analysis ranks songs and flags the weak one', () => {
@@ -132,6 +133,6 @@ test('rank stats, winner rule and reveal with rankings', () => {
   assert.strictEqual(st.ranking.count, 4); assert.ok(st.ranking.friedman);
   const rv = fanReveal(T3, sessions, sessions[2]);
   assert.deepStrictEqual(rv.myRanking, [1, 2, 0]);
-  assert.strictEqual(rv.crowdRanking[2], 2, 'C is last for the crowd');
+  assert.ok(!('crowdRanking' in rv));
   assert.deepStrictEqual(fanReveal(T3, sessions, sessions[4]).myRanking, [1], 'old client');
 });

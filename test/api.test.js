@@ -125,7 +125,7 @@ test('ratings and notes are stored, stats and reveal work', async () => {
   // reveal only after voting
   assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/reveal?fan=someone-else`)).status, 403);
   const rv = await (await fetch(`${BASE}/api/tests/${t.id}/reveal`, { headers: { Cookie: cookie } })).json();
-  assert.strictEqual(rv.myPick, 1); assert.strictEqual(rv.versions[1].label, 'Mix "B"'); assert.ok(rv.badge.name);
+  assert.strictEqual(rv.myPick, 1); assert.strictEqual(rv.versions[1].label, 'Mix "B"'); assert.ok(!('total' in rv) && !('agree' in rv));
 });
 
 // ---------- what fans rate is up to the artist ----------
@@ -243,7 +243,7 @@ test('follow, artist profile, search, feed', async () => {
   assert.strictEqual((await (await as(fan.cookie, '/api/feed')).json()).length, 0);
 });
 
-test('listeners: followers by name, others only counted, owner or key only', async () => {
+test('listeners: followers by name, others only counted, owner only', async () => {
   const art = await signup('artist', 'Owner Band'), fol = await signup('listener', 'Follower Fan'), other = await signup('listener', 'Not Following');
   const t = await preview(art, { maxListens: 10 });
   await as(fol.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
@@ -255,9 +255,10 @@ test('listeners: followers by name, others only counted, owner or key only', asy
   assert.strictEqual(r.followersTotal, 1);
   assert.deepStrictEqual(r.followers.map(f => f.name), ['Follower Fan']);
   assert.ok(!JSON.stringify(r).includes('Not Following'), 'non-followers are not named');
-  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners?key=${t.adminKey}`)).status, 200);
-  assert.strictEqual((await as(fol.cookie, `/api/tests/${t.id}/listeners`)).status, 404);
-  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners`)).status, 404);
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners?key=${t.adminKey}`)).status, 401, 'the key link alone is not enough');
+  assert.strictEqual((await as(fol.cookie, `/api/tests/${t.id}/listeners`)).status, 403);
+  assert.strictEqual((await as(fol.cookie, `/api/tests/${t.id}/listeners?key=${t.adminKey}`)).status, 403, 'not even a fan holding the key');
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners`)).status, 401);
 });
 
 test('expiry at exactly N listens, same listener counted once, audio refused after expiry', async () => {
@@ -299,7 +300,9 @@ test('followers-only previews and owner dashboard without key', async () => {
   assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/start`, 'POST', {})).status, 200);
   // dashboard data: owner without ?key=, others not
   assert.strictEqual((await as(art.cookie, `/api/tests/${t.id}/results`)).status, 200);
-  assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/results`)).status, 404);
+  assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/results`)).status, 403);
+  for (const path of ['results', 'stats', 'ai', 'export.csv', 'listeners'])
+    assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/${path}?key=${t.adminKey}`)).status, 403, `${path}: fans never, even with the key`);
   const mine = await (await as(art.cookie, '/api/me/previews')).json();
   assert.strictEqual(mine.length, 1); assert.strictEqual(mine[0].visibility, 'followers'); assert.ok(mine[0].dashboardUrl.startsWith(`/d/${t.id}`));
   assert.strictEqual((await as(fan.cookie, '/api/me/previews')).status, 403);
@@ -361,7 +364,7 @@ test('one vote per account across devices; anonymous unchanged', async () => {
   assert.strictEqual(b.status, 409); assert.strictEqual((await b.json()).duplicate, true);
   const rv = await (await as(laptop, `/api/tests/${t.id}/reveal`)).json();
   assert.deepStrictEqual(rv.myRanking, [0, 1, 2]);
-  assert.ok(Array.isArray(rv.crowdRanking));
+  assert.ok(!('crowdRanking' in rv), 'no crowd numbers for fans');
   // anonymous fans: still one per fanId, a different fanId may vote
   assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0003', ranking: [1, 0, 2] })).status, 201);
   assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0003', ranking: [1, 0, 2] })).status, 409);
@@ -369,12 +372,15 @@ test('one vote per account across devices; anonymous unchanged', async () => {
 });
 
 // ---------- #30 reveal + show code ----------
-test('reveal tells a returning fan their fan number', async () => {
+test('reveal: a returning fan sees their own review, never the vote split', async () => {
   const t = await newTest();
   await post(`/api/tests/${t.id}/sessions`, { fanId: 'reveal-first-01', favorite: 0 });
   await post(`/api/tests/${t.id}/sessions`, { fanId: 'reveal-second-02', favorite: 1 });
   const rv = await (await fetch(`${BASE}/api/tests/${t.id}/reveal?fan=reveal-second-02`)).json();
-  assert.strictEqual(rv.fanNumber, 2);
+  assert.strictEqual(rv.myPick, 1);
+  assert.ok(!('fanNumber' in rv) && !('total' in rv) && rv.versions.every(v => !('share' in v) && !('votes' in v)));
+  const info = await (await fetch(`${BASE}/api/tests/${t.id}`)).json();
+  assert.ok(!('fans' in info), 'no review count on the fan page');
 });
 
 test('show code check: right, wrong, and limited guesses', async () => {
@@ -876,7 +882,7 @@ test('segments: followers vs new listeners; the owner dashboard gets playable si
   await as(fol.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'seg-fan-0001', reached: { 0: 1, 1: 1 }, ranking: [0, 1] });
   await as(stranger.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'seg-fan-0002', reached: { 0: 1, 1: 1 }, ranking: [1, 0] });
   await post(`/api/tests/${t.id}/sessions`, { fanId: 'seg-fan-0003', reached: { 0: 1, 1: 1 }, ranking: [1, 0] });
-  const res = await (await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}`)).json();
+  const res = await (await as(art.cookie, `/api/tests/${t.id}/results`)).json();
   assert.strictEqual(res.segments.followers.n, 1); assert.strictEqual(res.segments.followers.winner, 0);
   assert.strictEqual(res.segments.newcomers.n, 2); assert.strictEqual(res.segments.newcomers.winner, 1);
   const url = res.test.versions[0].audioUrl;
@@ -905,10 +911,90 @@ test('listeners: hitmakers and mavericks across previews, ?who= lens on results 
   assert.strictEqual(rep.voices[0].archetype, 'hitmaker');
   assert.strictEqual(rep.forecast.winner, 0);
   assert.strictEqual((await fetch(`${BASE}/api/tests/${last.id}/audience`)).status, 404, 'needs the key');
+  const nosy = await signup('listener', 'Nosy Listener');
+  assert.strictEqual((await as(nosy.cookie, `/api/tests/${last.id}/audience?${k}`)).status, 403, 'fans never, even with the key');
   const res = await (await fetch(`${BASE}/api/tests/${last.id}/results?${k}&who=hitmaker`)).json();
   assert.strictEqual(res.lens.who, 'hitmaker'); assert.strictEqual(res.totalVotes, rep.mix.hitmaker);
   const st = await (await fetch(`${BASE}/api/tests/${last.id}/stats?${k}&who=maverick`)).json();
   assert.strictEqual(st.lens.n, rep.mix.maverick);
   const plain = await (await fetch(`${BASE}/api/tests/${last.id}/results?${k}&who=boss`)).json();
   assert.strictEqual(plain.lens, null); assert.strictEqual(plain.totalVotes, 7);
+});
+
+// ---------- HypeMap AI: stored conversations, one live plan per conversation ----------
+async function say(cookie, body) {
+  const r = await as(cookie, '/api/assistant/chat', 'POST', body);
+  if (r.status !== 200) return { status: r.status };
+  const events = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
+  return { status: 200, events, conversation: events.find(e => e.t === 'conversation'), plan: (events.find(e => e.t === 'plan') || {}).plan,
+    replaced: (events.find(e => e.t === 'replaced') || {}).ids || [], text: events.filter(e => e.t === 'delta').map(e => e.text).join('') };
+}
+const planText = (intro, actions) => `${intro}\n\n\`\`\`plan\n${JSON.stringify({ summary: 's', actions })}\n\`\`\``;
+
+test('chat history: stored per artist, a new plan replaces the draft before it, retry, other artists locked out', async () => {
+  const art = await signup('artist', 'History Artist'), other = await signup('artist', 'Someone Else');
+  mockChat = planText('Two versions?', [{ type: 'create_preview', title: 'Luna', versions: 2, labels: ['Original', 'Radio edit'] }]);
+  const a = await say(art.cookie, { message: 'test "Luna" with my versions' });
+  assert.ok(a.conversation && a.conversation.id); assert.ok(a.plan);
+  const id = a.conversation.id;
+  // the artist adds a third version: the model sends the whole plan again, the first draft can't be applied any more
+  mockChat = planText('Three it is.', [{ type: 'create_preview', title: 'Luna', versions: 2, labels: ['Original', 'Radio edit', 'Acoustic'] }]);
+  const b = await say(art.cookie, { conversationId: id, message: 'add the acoustic one too' });
+  assert.deepStrictEqual(b.replaced, [a.plan.id]);
+  assert.strictEqual(b.plan.actions[0].versions, 3, 'versions follow the names'); assert.deepStrictEqual(b.plan.actions[0].labels, ['Original', 'Radio edit', 'Acoustic']);
+  assert.ok(mockLast.messages.some(m => m.role === 'assistant' && m.content.includes('not applied yet')), 'the model knows the earlier plan and its status');
+  assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${a.plan.id}/apply`, 'POST', {})).status, 409, 'the replaced draft is dead');
+  assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${b.plan.id}/apply`, 'POST', {})).status, 200);
+  const mine = await (await as(art.cookie, '/api/me/previews')).json();
+  assert.strictEqual(mine.filter(p => p.title === 'Luna').length, 1, 'one preview, not two');
+  // stored: list + open, with each plan as it is now
+  const list = await (await as(art.cookie, '/api/assistant/conversations')).json();
+  assert.strictEqual(list[0].id, id); assert.strictEqual(list[0].messages, 4);
+  const c = await (await as(art.cookie, `/api/assistant/conversations/${id}`)).json();
+  assert.deepStrictEqual(c.messages.map(m => m.role), ['user', 'assistant', 'user', 'assistant']);
+  assert.strictEqual(c.messages[1].plan.status, 'replaced'); assert.strictEqual(c.messages[3].plan.status, 'applied');
+  assert.strictEqual(c.messages[3].content, 'Three it is.', 'stored without the plan JSON');
+  // try again: the last answer is replaced, not added
+  mockChat = 'Another answer';
+  const r = await say(art.cookie, { conversationId: id, retry: true });
+  assert.strictEqual(r.text, 'Another answer');
+  assert.strictEqual((await (await as(art.cookie, `/api/assistant/conversations/${id}`)).json()).messages.length, 4);
+  // someone else's conversation does not exist for them
+  assert.strictEqual((await as(other.cookie, `/api/assistant/conversations/${id}`)).status, 404);
+  assert.strictEqual((await say(other.cookie, { conversationId: id, message: 'hi' })).status, 404);
+  assert.strictEqual((await as(other.cookie, `/api/assistant/conversations/${id}`, 'DELETE')).status, 404);
+  assert.deepStrictEqual(await (await as(other.cookie, '/api/assistant/conversations')).json(), []);
+  assert.strictEqual((await as(art.cookie, `/api/assistant/conversations/${id}`, 'DELETE')).status, 200);
+  assert.strictEqual((await as(art.cookie, `/api/assistant/conversations/${id}`)).status, 404);
+  const fan = await signup('listener', 'Nosy Fan');
+  assert.strictEqual((await as(fan.cookie, '/api/assistant/conversations')).status, 403);
+});
+
+test('plans: nothing is created while the title is missing; more than 3 versions is capped with a warning', async () => {
+  const art = await signup('artist', 'Plan Checker');
+  mockChat = planText('Which title?', [{ type: 'create_preview', title: '', versions: 3 }, { type: 'create_reward', title: 'Free ticket', cost: 100, stock: 5 }]);
+  const a = await say(art.cookie, { message: 'set up a test with 3 versions and some tickets' });
+  assert.ok(a.plan.problems.length);
+  const ap = await as(art.cookie, `/api/assistant/plans/${a.plan.id}/apply`, 'POST', {});
+  assert.strictEqual(ap.status, 400); assert.ok((await ap.json()).error.includes('title'));
+  assert.strictEqual((await (await as(art.cookie, '/api/me/previews')).json()).length, 0);
+  assert.strictEqual((await (await as(art.cookie, '/api/me/rewards')).json()).length, 0, 'not even the ticket: all or nothing');
+  mockChat = planText('Done.', [{ type: 'create_preview', title: 'Big One', versions: 5, labels: ['A', 'B', 'C', 'D', 'E'] }]);
+  const b = await say(art.cookie, { conversationId: a.conversation.id, message: 'call it "Big One", 5 versions' });
+  assert.strictEqual(b.plan.actions[0].versions, 3); assert.strictEqual(b.plan.actions[0].askedVersions, 5); assert.ok(b.plan.warnings.length);
+});
+
+test('statistics are the artist\'s: fans never see them, not with the key, not for shows', async () => {
+  const fan = await signup('listener', 'Curious Fan');
+  // a preview made without an account still opens with its key, but not for a fan account
+  const t = await newTest();
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}`)).status, 200);
+  assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/results?key=${t.adminKey}`)).status, 403);
+  // a show with an owner: only that artist
+  const art = await signup('artist', 'Stats Owner');
+  const c = await (await as(art.cookie, '/api/concerts', 'POST', { artist: 'Stats Owner', venue: 'Club', setlist: 'One\nTwo' })).json();
+  assert.strictEqual((await as(art.cookie, `/api/concerts/${c.id}/results`)).status, 200);
+  assert.strictEqual((await fetch(`${BASE}/api/concerts/${c.id}/results?key=${c.adminKey}`)).status, 401);
+  assert.strictEqual((await as(fan.cookie, `/api/concerts/${c.id}/results?key=${c.adminKey}`)).status, 403);
+  assert.ok(!('reviews' in (await (await fetch(`${BASE}/api/concerts/${c.id}`)).json())), 'no review count on the fan page');
 });

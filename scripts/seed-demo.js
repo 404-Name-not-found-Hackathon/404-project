@@ -116,7 +116,7 @@ async function seedTest(artistCookie) {
     [{ at: 0, name: 'Intro' }, { at: 8, name: 'Verse' }, { at: 17, name: 'Chorus' }, { at: 31, name: 'Outro' }]];
   for (let v = 0; v < 3; v++) await fetch(`${BASE}/api/tests/${t.id}/sections?key=${t.adminKey}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: v, sections: parts[v] }) });
   console.log(`Fan link:          ${BASE}/t/${t.id}`);
-  console.log(`Dashboard link:    ${BASE}/d/${t.id}?key=${t.adminKey}`);
+  console.log(`Dashboard link:    ${BASE}/d/${t.id}?key=${t.adminKey}  (log in as artist@demo.hm first: statistics are only for the artist)`);
   return t;
 }
 

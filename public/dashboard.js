@@ -28,8 +28,13 @@ async function fetchResults() {
   let r, d;
   try { r = await fetch(`/api/tests/${testId}/results?${q}`); d = await r.json(); } catch { return; }
   if (!r.ok) {
-    $('title').textContent = 'Dashboard not found';
+    // statistics are only for the artist: 401 = not logged in, 403 = logged in as someone else (a fan)
+    const locked = r.status === 401 || r.status === 403, next = encodeURIComponent(location.pathname + location.search);
+    $('title').textContent = locked ? 'Only the artist can see this' : 'Dashboard not found';
     $('sub').textContent = ''; $('eyebrow').textContent = 'Artist dashboard';
+    if (locked) $('notFound').innerHTML = r.status === 401
+      ? `<h2>Log in as the artist</h2><p class="muted">The statistics of a preview are private to the artist who made it. <a href="/login?next=${next}">Log in</a> with that account to see them.</p>`
+      : `<h2>These statistics are private</h2><p class="muted">Only the artist who made this preview can see how fans voted. Your own review is on the track’s page.</p>`;
     $('notFound').classList.remove('hidden'); $('dashMain').classList.add('hidden');
     return false;
   }

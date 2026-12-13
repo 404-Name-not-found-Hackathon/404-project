@@ -96,9 +96,10 @@
   }
 
   // ---------- state ----------
-  let state = { messages: [], open: false };
-  try { const s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (s && Array.isArray(s.messages)) state = s; } catch { /* private mode */ }
-  const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ messages: state.messages.slice(-40), open: state.open, who: state.who })); } catch { /* ignore */ } };
+  // Conversations live on the server (per account, any device); this tab keeps a copy to paint at once.
+  let state = { conversationId: null, messages: [], open: false };
+  try { const s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (s && Array.isArray(s.messages)) state = { conversationId: null, ...s }; } catch { /* private mode */ }
+  const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ conversationId: state.conversationId, messages: state.messages.slice(-40), open: state.open, who: state.who })); } catch { /* ignore */ } };
   let busy = false, ctrl = null, me = null, mode = 'guest', links = null;
 
   // ---------- DOM ----------
@@ -113,10 +114,12 @@
       <header class="hc-head">
         <span class="hc-orb big" aria-hidden="true"></span>
         <div class="hc-title"><b>HypeMap AI</b><small class="hc-sub"></small></div>
+        <button type="button" class="hc-icon hc-histb" title="${T('Conversațiile tale', 'Your conversations')}" aria-label="${T('Conversațiile tale', 'Your conversations')}" aria-expanded="false">🕘</button>
         <button type="button" class="hc-icon hc-new" title="${T('Chat nou', 'New chat')}" aria-label="${T('Chat nou', 'New chat')}">✎</button>
         <button type="button" class="hc-icon hc-close" title="${T('Închide', 'Close')} (Esc)" aria-label="${T('Închide', 'Close')}">✕</button>
       </header>
       <div class="hc-log" aria-live="polite"></div>
+      <div class="hc-hist" hidden><div class="hc-hist-h"><b>${T('Conversațiile tale', 'Your conversations')}</b><button type="button" class="hc-btn ghost hc-hist-new">✎ ${T('Chat nou', 'New chat')}</button></div><ul class="hc-hist-l"></ul></div>
       <div class="hc-menu" role="menu" hidden></div>
       <form class="hc-form">
         <button type="button" class="hc-ideas" aria-label="${T('Sugestii', 'Suggestions')}" aria-haspopup="menu" aria-expanded="false" title="${T('Sugestii', 'Suggestions')}">💡</button>
@@ -126,6 +129,7 @@
       <p class="hc-foot">${T('AI-ul poate greși. Nu se schimbă nimic până nu apeși Apply.', 'AI can make mistakes. Nothing changes until you press Apply.')}</p>
     </section>`;
   const $ = s => root.querySelector(s);
+  const hist = $('.hc-hist'), histBtn = $('.hc-histb');
   const fab = $('.hc-fab'), panel = $('.hc-panel'), log = $('.hc-log'), form = $('.hc-form'), input = $('.hc-in'), sendBtn = $('.hc-send'), menu = $('.hc-menu'), ideas = $('.hc-ideas'), hint = $('.hc-hint');
 
   const allSugs = () => [...pageSuggestions(), ...S[mode]];
@@ -158,7 +162,7 @@
 
   const ICON = { create_preview: '🎚️', update_preview: '✏️', create_concert: '🎤', create_reward: '🎟️', update_profile: '👤' };
   function actionLine(a) {
-    if (a.type === 'create_preview') return [T(`Test nou: „${a.title}”`, `New test: “${a.title}”`), [T(`${a.versions} versiuni`, `${a.versions} versions`), a.visibility === 'followers' ? T('doar urmăritori', 'followers only') : T('oricine are linkul', 'anyone with the link'), a.maxListens ? T(`primele ${a.maxListens} ascultări`, `first ${a.maxListens} listens`) : T('fără limită', 'no listen limit')].join(' · ')];
+    if (a.type === 'create_preview') return [a.title ? T(`Test nou: „${a.title}”`, `New test: “${a.title}”`) : T('Test nou: titlul lipsește', 'New test: no title yet'), [T(`${a.versions} versiuni`, `${a.versions} versions`) + (a.labels && a.labels.length ? ` (${a.labels.join(' / ')})` : ''), a.visibility === 'followers' ? T('doar urmăritori', 'followers only') : T('oricine are linkul', 'anyone with the link'), a.maxListens ? T(`primele ${a.maxListens} ascultări`, `first ${a.maxListens} listens`) : T('fără limită', 'no listen limit')].join(' · ')];
     if (a.type === 'update_preview') return [T('Modific un preview', 'Change a preview'), [a.title && `„${a.title}”`, a.visibility && (a.visibility === 'followers' ? T('doar urmăritori', 'followers only') : T('oricine are linkul', 'anyone with the link')), 'maxListens' in a && (a.maxListens ? T(`${a.maxListens} ascultări`, `${a.maxListens} listens`) : T('fără limită', 'no limit'))].filter(Boolean).join(' · ')];
     if (a.type === 'create_concert') return [`Show: ${a.venue}`, [a.date, a.setlist && a.setlist.length ? T(`${a.setlist.length} piese`, `${a.setlist.length} songs`) : T('adaugă piesele înainte de Apply', 'add the setlist before applying')].filter(Boolean).join(' · ')];
     if (a.type === 'create_reward') return [a.title, T(`${a.cost} puncte · ${a.stock} disponibile`, `${a.cost} points · ${a.stock} available`)];
@@ -166,22 +170,24 @@
     return [a.type, ''];
   }
   function planCard(pl) {
-    const needsSongs = pl.actions.some(a => a.type === 'create_concert' && !(a.setlist && a.setlist.length));
+    const problems = pl.problems || [];
     const done = pl.status === 'applied', gone = pl.status === 'discarded' || pl.status === 'replaced';
     const results = done && pl.results ? `<div class="hc-res">${pl.results.map(r => {
       const l = r.links || {}, ok = !!r.ok;
       const ls = [l.upload && `<a href="${esc(l.upload)}">${T('Urcă audio', 'Upload audio')}</a>`, l.dashboard && `<a href="${esc(l.dashboard)}">Dashboard</a>`, l.fans && `<a href="${esc(l.fans)}">${T('Link fani', 'Fan link')}</a>`, l.code && `<span>${T('Cod', 'Code')} <b>${esc(l.code)}</b></span>`, l.studio && `<a href="${esc(l.studio)}">${T('Recompense', 'Rewards')}</a>`, l.profile && `<a href="${esc(l.profile)}">${T('Profil', 'Profile')}</a>`].filter(Boolean).join('');
       return `<div class="hc-r ${ok ? '' : 'bad'}"><b>${ok ? '✓' : '✕'} ${esc(r.title || '')}</b>${ok ? ls : `<span>${esc(r.error || 'Failed')}</span>`}</div>`;
     }).join('')}</div>` : '';
+    const more = pl.actions.filter(a => a.askedVersions).map(a => `<p class="hc-note">⚠️ ${T(`Ai cerut ${a.askedVersions} versiuni: un test are maxim 3, așa că am păstrat ${a.labels.map(l => `„${l}”`).join(', ')}. Restul pot intra într-un al doilea test.`, `You asked for ${a.askedVersions} versions: a test has at most 3, so I kept ${a.labels.map(l => `“${l}”`).join(', ')}. The rest can go in a second test.`)}</p>`).join('');
+    const missing = !done && !gone && problems.length ? `<p class="hc-note">${T('Înainte de Apply: ', 'Before you apply: ')}${problems.map(x => esc(x)).join(' ')} ${T('Spune-mi aici sau editează pe pagina de review.', 'Tell me here or edit it on the review page.')}</p>` : '';
     return `<div class="hc-plan ${done ? 'applied' : ''} ${gone ? 'gone' : ''}" data-plan="${esc(pl.id)}">
       <div class="hc-plan-h"><span>✨ ${T('Propunere', 'Proposed setup')}</span>${pl.source === 'rules' ? `<em>${T('simplu', 'basic')}</em>` : ''}</div>
       ${pl.actions.map(a => { const [t, d] = actionLine(a); return `<div class="hc-act"><span class="hc-ai">${ICON[a.type] || '•'}</span><div><b>${esc(t)}</b>${d ? `<small>${esc(d)}</small>` : ''}${a.why ? `<i>${esc(a.why)}</i>` : ''}</div></div>`; }).join('')}
-      ${pl.questions && pl.questions.length ? `<div class="hc-q">${pl.questions.map(q => `<div>❓ ${esc(q)}</div>`).join('')}</div>` : ''}
-      ${done ? `<div class="hc-applied">✓ ${T('Gata, aplicat', 'Applied')}</div>${results}` : gone ? `<div class="hc-applied off">${pl.status === 'replaced' ? T('Înlocuit de un plan nou', 'Replaced by a newer plan') : T('Renunțat', 'Discarded')}</div>` : `
+      ${pl.questions && pl.questions.length ? `<div class="hc-q">${pl.questions.map(q => `<div>❓ ${esc(q)}</div>`).join('')}</div>` : ''}${more}
+      ${done ? `<div class="hc-applied">✓ ${T('Gata, aplicat', 'Applied')}</div>${results}` : gone ? `<div class="hc-applied off">${pl.status === 'replaced' ? T('Înlocuit de planul de mai jos', 'Replaced by the plan below') : T('Renunțat', 'Discarded')}</div>` : `
       <div class="hc-plan-b">
         <a class="hc-btn ghost" href="${esc(pl.url)}">${T('Vezi și editează', 'Review & edit')}</a>
-        ${pl.actions.length ? `<button type="button" class="hc-btn hc-apply" ${needsSongs ? 'disabled' : ''}>Apply</button>` : ''}
-      </div>${needsSongs ? `<p class="hc-note">${T('Adaugă piesele show-ului pe pagina de review, apoi Apply.', 'Add the show’s songs on the review page, then apply.')}</p>` : ''}`}
+        ${pl.actions.length ? `<button type="button" class="hc-btn hc-apply" ${problems.length ? 'disabled' : ''}>Apply</button>` : ''}
+      </div>${missing}`}
     </div>`;
   }
 
@@ -235,18 +241,21 @@
 
   async function ask(text, retry = false) {
     text = String(text || '').trim();
-    if (!text || busy) return;
-    toggleMenu(false);
+    if ((!text && !retry) || busy) return;
+    toggleMenu(false); toggleHist(false);
     if (!retry) state.messages.push({ role: 'user', content: text });
     const ai = { role: 'assistant', content: '', streaming: true };
     state.messages.push(ai); render(); setBusy(true);
     input.value = ''; autosize();
     ctrl = new AbortController();
-    const history = state.messages.slice(0, -1).filter(m => m.content).slice(-12).map(m => ({ role: m.role, content: m.content + (m.plan ? `\n\n(${T('Plan propus', 'Plan proposed')}: ${m.plan.actions.map(a => actionLine(a).join(', ')).join('; ')}; status ${m.plan.status})` : '') }));
+    // the server keeps the conversation: send only the new message (or "answer the last one again")
+    const body = retry && state.conversationId ? { conversationId: state.conversationId, retry: true, page: location.pathname }
+      : { conversationId: state.conversationId, message: text, page: location.pathname };
     let raf = 0;
     const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderLast(); }); };
     try {
-      const r = await fetch('/api/assistant/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history, page: location.pathname }), signal: ctrl.signal });
+      const r = await fetch('/api/assistant/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
+      if (r.status === 404 && state.conversationId) { state.conversationId = null; throw new Error(T('Conversația nu mai există. Scrie din nou ca să începi una nouă.', 'That conversation is gone. Send it again to start a new one.')); }
       if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || `Error ${r.status}`); }
       const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
       for (;;) {
@@ -257,7 +266,9 @@
         for (const line of lines) {
           if (!line.trim()) continue;
           const ev = JSON.parse(line);
-          if (ev.t === 'delta') { ai.content += ev.text; paint(); }
+          if (ev.t === 'conversation') { state.conversationId = ev.id; histCache = null; }
+          else if (ev.t === 'replaced') { for (const m of state.messages) if (m.plan && ev.ids.includes(m.plan.id)) m.plan.status = 'replaced'; render(); }
+          else if (ev.t === 'delta') { ai.content += ev.text; paint(); }
           else if (ev.t === 'plan') { ai.plan = ev.plan; links = null; paint(); }
           else if (ev.t === 'next') ai.next = ev.items;
           else if (ev.t === 'done') ai.source = ev.source;
@@ -278,6 +289,35 @@
     if (u) ask(u.content, true);
   }
 
+  // ---------- your conversations (stored on the server) ----------
+  let histCache = null;
+  const ago = t => { const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? T('acum', 'now') : m < 60 ? T(`acum ${m} min`, `${m} min ago`) : m < 1440 ? T(`acum ${Math.round(m / 60)} h`, `${Math.round(m / 60)} h ago`) : new Date(t).toLocaleDateString(); };
+  async function loadConversation(id, quiet = false) {
+    try {
+      const r = await fetch(`/api/assistant/conversations/${encodeURIComponent(id)}`);
+      if (!r.ok) { if (state.conversationId === id) { state.conversationId = null; state.messages = []; persist(); render(); } return false; }
+      const c = await r.json();
+      if (busy) return false;
+      state.conversationId = c.id;
+      state.messages = c.messages.map(m => ({ role: m.role, content: m.content || (m.stopped ? T('_Oprit._', '_Stopped._') : ''), plan: m.plan || undefined, next: m.next || undefined, source: m.source || undefined }));
+      links = null; persist(); if (!quiet || state.open) render();
+      return true;
+    } catch { return false; }
+  }
+  async function renderHist() {
+    const l = $('.hc-hist-l');
+    if (!histCache) { l.innerHTML = `<li class="hc-hist-e">${T('Se încarcă…', 'Loading…')}</li>`; try { histCache = await (await fetch('/api/assistant/conversations')).json(); } catch { histCache = []; } }
+    if (!Array.isArray(histCache) || !histCache.length) { l.innerHTML = `<li class="hc-hist-e">${T('Nicio conversație încă. Ce scrii aici rămâne salvat în contul tău.', 'No conversations yet. What you write here is saved to your account.')}</li>`; return; }
+    l.innerHTML = histCache.map(c => `<li class="${c.id === state.conversationId ? 'on' : ''}"><button type="button" class="hc-hist-o" data-id="${esc(c.id)}"><b>${esc(c.title)}</b><small>${ago(c.updatedAt)} · ${c.messages} ${T('mesaje', 'messages')}</small></button>
+      <button type="button" class="hc-hist-x" data-id="${esc(c.id)}" aria-label="${T('Șterge conversația', 'Delete conversation')}: ${esc(c.title)}" title="${T('Șterge', 'Delete')}">✕</button></li>`).join('');
+  }
+  function toggleHist(open = hist.hidden) {
+    hist.hidden = !open; panel.classList.toggle('hist-open', open); histBtn.setAttribute('aria-expanded', String(open)); histBtn.classList.toggle('on', open);
+    if (open) { toggleMenu(false); histCache = null; renderHist(); }
+  }
+  function newChat() { if (ctrl) ctrl.abort(); state.conversationId = null; state.messages = []; persist(); toggleHist(false); render(); input.focus(); }
+
   function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; }
   function hideHint(forever) { hint.hidden = true; if (forever) try { localStorage.setItem(HINT, '1'); } catch { /* ignore */ } }
   function boom() {
@@ -289,14 +329,27 @@
   fab.addEventListener('click', () => setOpen(!state.open));
   hint.addEventListener('click', e => { if (e.target.closest('.hc-hint-x')) return hideHint(true); setOpen(true); });
   $('.hc-close').addEventListener('click', () => { setOpen(false); fab.focus(); });
-  $('.hc-new').addEventListener('click', () => { if (ctrl) ctrl.abort(); state.messages = []; persist(); render(); input.focus(); });
+  $('.hc-new').addEventListener('click', newChat);
+  histBtn.addEventListener('click', () => toggleHist());
+  hist.addEventListener('click', async e => {
+    if (e.target.closest('.hc-hist-new')) return newChat();
+    const x = e.target.closest('.hc-hist-x');
+    if (x) {
+      if (x.dataset.confirm !== '1') { x.dataset.confirm = '1'; x.textContent = T('Șterg?', 'Delete?'); x.classList.add('sure'); return; }
+      const r = await fetch(`/api/assistant/conversations/${encodeURIComponent(x.dataset.id)}`, { method: 'DELETE' });
+      if (r.ok && x.dataset.id === state.conversationId) { state.conversationId = null; state.messages = []; persist(); render(); }
+      histCache = null; return renderHist();
+    }
+    const o = e.target.closest('.hc-hist-o');
+    if (o && !busy) { if (await loadConversation(o.dataset.id)) toggleHist(false); }
+  });
   ideas.addEventListener('click', () => toggleMenu());
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && root.isConnected) { e.preventDefault(); setOpen(!state.open); }
   });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !root.isConnected) return;
-    if (!menu.hidden) { toggleMenu(false); ideas.focus(); } else if (state.open) { setOpen(false); fab.focus(); }
+    if (!hist.hidden) { toggleHist(false); histBtn.focus(); } else if (!menu.hidden) { toggleMenu(false); ideas.focus(); } else if (state.open) { setOpen(false); fab.focus(); }
   });
   menu.addEventListener('keydown', e => {
     const items = [...menu.querySelectorAll('.hc-mi')], i = items.indexOf(document.activeElement);
@@ -330,7 +383,7 @@
       const r = await fetch(`/api/assistant/plans/${encodeURIComponent(id)}/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const d = await r.json().catch(() => ({}));
       const m = state.messages.find(x => x.plan && x.plan.id === id);
-      if (r.ok && m) { m.plan = d; links = null; persist(); render(); boom(); }
+      if (r.ok && m) { m.plan = d; links = null; histCache = null; persist(); render(); boom(); }
       else if (m && d.status) { m.plan.status = d.status; persist(); render(); }
       else { apply.disabled = false; apply.textContent = 'Apply'; let p = card.querySelector('.hc-note.err'); if (!p) { p = document.createElement('p'); p.className = 'hc-note err'; card.appendChild(p); } p.textContent = d.error || T('Nu s-a putut aplica. Încearcă pagina de review.', 'Could not apply. Try the review page.'); }
     }
@@ -342,8 +395,11 @@
     started = true;
     me = user; mode = 'artist';
     const who = me ? me.id : 'guest';
-    if (state.who && state.who !== who) state.messages = []; // a different account: start fresh
+    if (state.who && state.who !== who) { state.messages = []; state.conversationId = null; } // a different account: start fresh
     state.who = who; persist();
+    // pick up where they left off: this tab's conversation, else their latest one (any device)
+    if (state.conversationId) loadConversation(state.conversationId, true);
+    else if (!state.messages.length) fetch('/api/assistant/conversations').then(r => (r.ok ? r.json() : [])).then(l => { if (Array.isArray(l) && l[0] && !state.messages.length && !busy) loadConversation(l[0].id, true); }).catch(() => {});
     $('.hc-sub').textContent = { artist: T('Managerul și analistul tău', 'Your manager & data analyst'), fan: T('Ghidul tău muzical', 'Your music guide'), guest: T('Întreabă orice despre HypeMap', 'Ask anything about HypeMap') }[mode];
     input.placeholder = { artist: T('Întreabă sau cere ceva…', 'Ask or set something up…'), fan: T('Întreabă orice…', 'Ask anything…'), guest: T('Întreabă orice…', 'Ask anything…') }[mode];
     document.body.appendChild(root);
