@@ -460,13 +460,14 @@ $('next').onclick = next;
 $('skipV').onclick = skipVersion;
 
 $('submit').onclick = async () => {
-  $('submit').disabled = true; $('submit').textContent = 'Sending…'; $('msg').textContent = '';
+  $('submit').disabled = true; $('submit').setAttribute('aria-busy', 'true'); $('submit').textContent = 'Sending…'; $('msg').textContent = '';
   let r;
   try {
     r = await fetch(`/api/tests/${testId}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ events, reached, ranking, favorite: ranking[0], fanId, ratings, notes }) });
   } catch { r = null; }
   if (r && r.status === 409) { try { localStorage.setItem(doneKey, '1'); } catch {} return showAlreadyDone(); }
+  $('submit').removeAttribute('aria-busy');
   if (!r || !r.ok) { $('msg').textContent = 'Could not send. Check your connection and try again.'; $('submit').disabled = false; $('submit').textContent = 'Try again'; return; }
   try { localStorage.setItem(doneKey, '1'); } catch {}
   const res = await r.json().catch(() => ({}));

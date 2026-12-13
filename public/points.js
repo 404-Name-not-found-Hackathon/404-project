@@ -53,8 +53,9 @@
     if (bar) setTimeout(() => { bar.style.width = `${pct(balance)}%`; }, reduced() ? 0 : 350);
     const btn = el.querySelector('.pts-claim');
     if (btn) btn.onclick = async () => {
-      btn.disabled = true;
+      btn.disabled = true; btn.setAttribute('aria-busy', 'true');
       const v = await claim(next.reward);
+      btn.removeAttribute('aria-busy');
       if (!v) { btn.disabled = false; return; }
       el.querySelector('.pts-card').innerHTML = `<div class="pts-top"><span class="pts-em" aria-hidden="true">🎟️</span>
         <div><b>You’re on the guest list!</b><small>“${esc(next.reward.title)}”. Say your name at the door.</small></div></div>

@@ -254,3 +254,52 @@ canvas.chart { width: 100%; height: 200px; display: block; cursor: pointer; }
 .fx-words.fx-in .fx-w { opacity: 1; transform: none;
   transition: opacity 450ms var(--ease-out, ease-out) calc(var(--i) * 65ms), transform 650ms var(--ease-pop, cubic-bezier(.2,1.6,.4,1)) calc(var(--i) * 65ms); }
 @media (prefers-reduced-motion: reduce) { .fx-r, .fx-words .fx-w { opacity: 1 !important; transform: none !important; } .fx-tilt { transform: none !important; } }
+
+/* === Sonner-style toasts (sonner.js): a stack at the bottom, newest in front === */
+html.sonner-on #toast { display: none !important; }
+.sn-region { position: fixed; z-index: 300; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); width: min(380px, calc(100vw - 24px));
+  height: var(--sn-h, 0px); transform: translateX(-50%); transition: height 300ms var(--ease-out, ease-out); pointer-events: none; }
+@media (min-width: 760px) { .sn-region { left: auto; right: 24px; bottom: 24px; transform: none; } }
+.sn-toast { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 10px 10px 14px;
+  border-radius: 16px; background: rgba(23, 21, 31, .96); color: var(--text); border: 1px solid rgba(255, 255, 255, .12);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: auto; touch-action: pan-x;
+  transform-origin: 50% 100%; opacity: 0;
+  transform: translate(var(--sn-dx, 0px), calc(var(--sn-y, 0px) + var(--sn-dy, 0px) + 24px)) scale(var(--sn-s, 1));
+  transition: transform 380ms var(--ease-out, cubic-bezier(.2, .8, .2, 1)), opacity 240ms ease-out; }
+.sn-toast.sn-in { opacity: 1; transform: translate(var(--sn-dx, 0px), calc(var(--sn-y, 0px) + var(--sn-dy, 0px))) scale(var(--sn-s, 1)); }
+.sn-toast.sn-behind .sn-text, .sn-toast.sn-behind .sn-icon, .sn-toast.sn-behind button { opacity: 0; }
+.sn-toast.sn-hidden { opacity: 0; pointer-events: none; }
+.sn-toast.sn-out { opacity: 0; transform: translate(var(--sn-dx, 0px), calc(var(--sn-y, 0px) + 30px)) scale(.96); }
+.sn-icon { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 900; transition: opacity 200ms; }
+.sn-success .sn-icon { background: rgba(52, 211, 153, .18); color: #6ee7b7; }
+.sn-error .sn-icon { background: rgba(255, 77, 109, .18); color: #ff8fa3; }
+.sn-info .sn-icon { background: rgba(77, 171, 255, .18); color: #8cc8ff; }
+.sn-text { flex: 1; margin: 0; font-size: 15px; line-height: 1.35; transition: opacity 200ms; }
+.sn-action { flex: none; min-height: 36px; padding: 0 12px; border-radius: 10px; font-size: 14px; }
+body .sn-x { flex: none; width: 36px; height: 36px; min-height: 36px; padding: 0 !important; border-radius: 50% !important; background: transparent !important; box-shadow: none !important;
+  color: var(--muted) !important; font-size: 13px; display: grid; place-items: center; opacity: .6; transition: opacity 150ms; }
+body .sn-x:hover, body .sn-x:focus-visible { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .sn-toast, .sn-region { transition: opacity 150ms linear; } .sn-toast { --sn-dy: 0px; } }
+
+/* === Segmented choice with a sliding pill (HMFx.segmented, like Watermelon's animated tabs) === */
+.seg-on { position: relative; isolation: isolate; padding: 4px; gap: 4px !important; border-radius: 26px; background: #0f0f14; border: 1px solid var(--line); width: fit-content; max-width: 100%; }
+.seg-on label span { background: transparent !important; border-color: transparent !important; transition: color 200ms; position: relative; z-index: 1; }
+.seg-on input:checked + span { color: #000 !important; }
+.seg-pill { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 999px; background: var(--accent); box-shadow: 0 4px 14px rgba(255, 209, 102, .25);
+  transition: transform 340ms var(--ease-pop, cubic-bezier(.3, 1.3, .5, 1)), width 340ms var(--ease-out, ease-out), height 340ms var(--ease-out, ease-out); }
+@media (prefers-reduced-motion: reduce) { .seg-pill { transition: none; } }
+
+/* === Buttons that are working: a spinner instead of a frozen label (aria-busy="true") === */
+button[aria-busy="true"] { position: relative; color: transparent !important; pointer-events: none; }
+button[aria-busy="true"]::after { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+  border: 2.5px solid rgba(0, 0, 0, .25); border-top-color: #000; animation: btnSpin 700ms linear infinite; }
+button.ghost[aria-busy="true"]::after { border-color: rgba(255, 255, 255, .25); border-top-color: #fff; }
+@keyframes btnSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::after { animation-duration: 1.6s; } }
+
+/* === Avatar group ("Followed by"), like Watermelon's avatar groups === */
+.av-group { display: inline-flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 14px; color: var(--muted); }
+.av-stack { display: inline-flex; }
+.av-stack .avatar { width: 30px; height: 30px; font-size: 12px; border: 2px solid var(--bg); margin-left: -9px; }
+.av-stack .avatar:first-child { margin-left: 0; }
+.av-stack .avatar.more { background: #24222e; color: var(--text); font-size: 11px; font-weight: 800; }

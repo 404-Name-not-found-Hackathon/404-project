@@ -150,5 +150,27 @@
     }
   }
 
-  window.HMFx = { reveal, spotlight, tilt, words, confetti, auto, reduced };
+  // ---------- segmented choice: a pill slides to the checked option (radio groups) ----------
+  function segmented(target) {
+    list(target).forEach(box => {
+      if (box.dataset.fxSeg || !box.querySelector('input[type=radio]')) return;
+      box.dataset.fxSeg = '1';
+      const pill = document.createElement('i'); pill.className = 'seg-pill'; pill.setAttribute('aria-hidden', 'true');
+      box.prepend(pill); box.classList.add('seg-on');
+      const place = () => {
+        const on = box.querySelector('input[type=radio]:checked'), span = on && on.nextElementSibling;
+        if (!span || !span.offsetWidth) { pill.style.opacity = '0'; return; }
+        const b = box.getBoundingClientRect(), r = span.getBoundingClientRect();
+        pill.style.opacity = '1';
+        pill.style.width = `${r.width}px`; pill.style.height = `${r.height}px`;
+        pill.style.transform = `translate(${r.left - b.left - box.clientLeft}px, ${r.top - b.top - box.clientTop}px)`;
+      };
+      box.addEventListener('change', place);
+      addEventListener('resize', place);
+      if ('ResizeObserver' in window) new ResizeObserver(place).observe(box);
+      requestAnimationFrame(place);
+    });
+  }
+
+  window.HMFx = { reveal, spotlight, tilt, words, confetti, auto, reduced, segmented };
 })();
