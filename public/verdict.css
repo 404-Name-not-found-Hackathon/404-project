@@ -102,3 +102,6 @@
   .vs-c span { grid-area: s; margin: 0; }
   .vs-c.none { display: flex; justify-content: space-between; }
 }
+
+/* times in the section table: 12 px like the rest of the small print */
+.vd-sectable small { font-size: 12px; }

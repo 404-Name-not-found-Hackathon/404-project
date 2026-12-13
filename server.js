@@ -325,7 +325,7 @@ function myRewardJson(r) {
   return { id: r.id, title: r.title, description: r.description, cost: r.cost, stock: r.stock, active: r.active, expiresAt: r.expiresAt || null,
     concert: c ? { id: c.id, venue: c.venue, date: c.date } : null, claimed: r.claimed,
     left: rewardLeft(r), vouchers: vs.sort((a, b) => b.issuedAt - a.issuedAt).map(v => { const u = db.users[v.userId] || {};
-      return { code: v.code, userId: v.userId, userName: u.name || '', avatarUrl: u.avatarUrl || null, gifted: !!v.gifted, status: v.status, issuedAt: v.issuedAt, redeemedAt: v.redeemedAt || null }; }),
+      return { code: v.code, userId: v.userId, userName: u.name || '', avatarUrl: avatarUrl(u), gifted: !!v.gifted, status: v.status, issuedAt: v.issuedAt, redeemedAt: v.redeemedAt || null }; }),
     redeemed: vs.filter(v => v.status === 'redeemed').length };
 }
 function voucherJson(v) {
@@ -356,7 +356,7 @@ function loyalFans(artistId) {
       .map(v => ({ code: v.code, rewardId: v.rewardId, title: db.rewards[v.rewardId].title, gifted: !!v.gifted }));
     // reviews count most, serious ones more; following adds a little
     const score = Math.round(10 * (f.tracks + f.shows) * (quality == null ? 0.7 : 0.4 + 0.6 * quality) + (follower ? 8 : 0));
-    return { id: u.id, name: u.name, avatarUrl: u.avatarUrl || null, follower, tracks: f.tracks, shows: f.shows,
+    return { id: u.id, name: u.name, avatarUrl: avatarUrl(u), follower, tracks: f.tracks, shows: f.shows,
       quality: quality == null ? null : Math.round(100 * quality) / 100, lastAt: f.last, score, tickets };
   }).filter(Boolean).sort((a, b) => b.score - a.score || b.lastAt - a.lastAt).slice(0, 100);
 }
@@ -1235,11 +1235,11 @@ async function handle(req, res) {
     if (m[2] === 'redeem') {
       // only the artist who offered the tickets can check them in
       if (!v || !r || r.ownerId !== me.id) return send(res, 404, { error: 'Not a ticket for your shows' });
-      const fan = db.users[v.userId], listenerName = fan ? fan.name : '', avatarUrl = fan ? fan.avatarUrl || null : null;
-      if (v.status === 'redeemed') return send(res, 409, { error: 'Already used', redeemedAt: v.redeemedAt, voucher: voucherJson(v), listenerName, avatarUrl });
-      if (v.status === 'cancelled') return send(res, 409, { error: 'This ticket was given back or taken back', voucher: voucherJson(v), listenerName, avatarUrl });
+      const fan = db.users[v.userId], listenerName = fan ? fan.name : '', fanAvatar = fan ? avatarUrl(fan) : null; // not `avatarUrl`: that's the helper
+      if (v.status === 'redeemed') return send(res, 409, { error: 'Already used', redeemedAt: v.redeemedAt, voucher: voucherJson(v), listenerName, avatarUrl: fanAvatar });
+      if (v.status === 'cancelled') return send(res, 409, { error: 'This ticket was given back or taken back', voucher: voucherJson(v), listenerName, avatarUrl: fanAvatar });
       v.status = 'redeemed'; v.redeemedAt = Date.now(); save();
-      return send(res, 200, { ok: true, voucher: voucherJson(v), listenerName, avatarUrl, gifted: !!v.gifted, reward: myRewardJson(r) });
+      return send(res, 200, { ok: true, voucher: voucherJson(v), listenerName, avatarUrl: fanAvatar, gifted: !!v.gifted, reward: myRewardJson(r) });
     }
     if (m[2] === 'revoke') {
       if (!v || !r || r.ownerId !== me.id) return send(res, 404, { error: 'Not one of your tickets' });

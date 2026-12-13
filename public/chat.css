@@ -152,7 +152,7 @@ body .hc .hc-in, body .hc .hc-in:focus, body .hc .hc-in:focus-visible { outline:
   background: #1b1b24; border: 1px solid #34343f; color: var(--text); font-size: 14px; box-shadow: 0 12px 30px rgba(0, 0, 0, .45); cursor: pointer; animation: hc-in 300ms ease-out; }
 .hc-hint[hidden] { display: none; }
 .hc-hint b { display: block; }
-body .hc .hc-hint-x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; padding: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--muted) !important; font-size: 13px; cursor: pointer; border-radius: 8px !important; }
+body .hc .hc-hint-x { position: absolute; top: 2px; right: 2px; width: 40px; height: 40px; border: 0; padding: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--muted) !important; font-size: 13px; cursor: pointer; border-radius: 8px !important; }
 .hc.open .hc-hint { display: none; }
 
 .hc-form { padding-left: 6px; }

@@ -21,12 +21,12 @@
 .cx-tag.blue { background: rgba(77, 171, 255, .14); color: #8cc8ff; }
 .cx-q { margin-top: 6px; padding-left: 8px; border-left: 2px solid rgba(255, 255, 255, .25); color: #d8d4e6; font-style: italic; }
 .cx-q.positive { border-color: #34d399; } .cx-q.negative { border-color: var(--love); }
-.cx-tip small { display: block; margin-top: 6px; color: var(--muted); font-size: 11.5px; }
+.cx-tip small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .cx-vrow { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: center; padding: 2px 0; }
 .cx-vrow i { width: 10px; height: 10px; border-radius: 50%; }
 .cx-vrow b { font-variant-numeric: tabular-nums; }
 .cx-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
-body .cx-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px !important; border-radius: 99px !important;
+body .cx-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px !important; border-radius: 99px !important;
   background: rgba(255, 255, 255, .05) !important; border: 1px solid var(--line) !important; color: var(--text) !important; font-size: 13px; font-weight: 600; box-shadow: none !important; cursor: pointer; }
 .cx-chip i { width: 10px; height: 10px; border-radius: 50%; }
 body .cx-chip.off { opacity: .45; } .cx-chip.off i { background: transparent !important; box-shadow: inset 0 0 0 2px var(--muted); }
@@ -34,16 +34,16 @@ body .cx-chip.off { opacity: .45; } .cx-chip.off i { background: transparent !im
 /* song sections */
 .cx-secs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .cx-sec { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 99px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); font-size: 13px; font-weight: 600; }
-.cx-sec small { color: var(--muted); font-weight: 500; }
-body .cx-sec button { width: 22px; height: 22px; min-height: 0; padding: 0 !important; border-radius: 50% !important; background: transparent !important; color: var(--muted) !important; box-shadow: none !important; font-size: 11px; justify-content: center; }
-body .cx-mark { min-height: 34px; padding: 0 12px !important; border-radius: 99px !important; font-size: 13px; background: rgba(255, 209, 102, .1) !important; color: var(--accent) !important; border: 1px solid rgba(255, 209, 102, .3) !important; box-shadow: none !important; }
+.cx-sec small { color: var(--muted); font-weight: 500; font-size: 12px; }
+body .cx-sec button { width: 30px; height: 30px; min-height: 0; padding: 0 !important; border-radius: 50% !important; background: transparent !important; color: var(--muted) !important; box-shadow: none !important; font-size: 11px; justify-content: center; }
+body .cx-mark { min-height: 44px; padding: 0 12px !important; border-radius: 99px !important; font-size: 13px; background: rgba(255, 209, 102, .1) !important; color: var(--accent) !important; border: 1px solid rgba(255, 209, 102, .3) !important; box-shadow: none !important; }
 body .cx-mark.on { background: var(--accent) !important; color: #111 !important; }
 .cx-hint { color: var(--muted); font-size: 13px; }
 .cx.editing canvas.chart { cursor: copy; box-shadow: 0 0 0 2px rgba(255, 209, 102, .5); }
 .cx-pick { position: absolute; top: 24px; z-index: 6; width: 256px; padding: 12px; border-radius: 16px; background: #17151f; border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 18px 50px rgba(0, 0, 0, .55); }
 .cx-pick b { display: block; margin-bottom: 8px; font-size: 13px; }
 .cx-pick > div { display: flex; flex-wrap: wrap; gap: 6px; }
-body .cx-pick button { min-height: 34px; padding: 0 10px !important; border-radius: 10px !important; font-size: 13px; background: rgba(255, 255, 255, .06) !important; color: var(--text) !important; box-shadow: none !important; border: 1px solid var(--line) !important; }
+body .cx-pick button { min-height: 44px; padding: 0 10px !important; border-radius: 10px !important; font-size: 13px; background: rgba(255, 255, 255, .06) !important; color: var(--text) !important; box-shadow: none !important; border: 1px solid var(--line) !important; }
 body .cx-pick button.sug { border-color: var(--accent) !important; }
 .cx-pick form { display: flex; gap: 6px; margin-top: 8px; }
 .cx-pick input { height: 36px !important; font-size: 14px !important; }

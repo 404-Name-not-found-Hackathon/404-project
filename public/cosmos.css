@@ -16,7 +16,9 @@ html.cosmos-off body { background:
 
 /* ---------- landing hero: the headline floats on the field ---------- */
 [data-cosmos=hero] .hero { min-height: calc(88svh - 84px); display: flex; flex-direction: column; justify-content: flex-end; max-width: none; padding: 0 0 7svh; }
-[data-cosmos=hero] .hero h1 { margin: 0; max-width: 11ch; font-family: var(--font-display); font-size: clamp(48px, 11vw, 132px); line-height: .98; letter-spacing: -.035em; font-weight: 800;
+/* "Unreleased" in Syne is ~8.9x the font size wide: 9.6vw keeps it inside the screen (it was 11vw / 11ch: page scrolled sideways) */
+[data-cosmos=hero] .hero { container-type: inline-size; }
+[data-cosmos=hero] .hero h1 { margin: 0; max-width: 15ch; font-family: var(--font-display); font-size: clamp(32px, 9.6vw, 124px); font-size: clamp(30px, 10.6cqi, 124px); line-height: .98; letter-spacing: -.035em; font-weight: 800;
   background: linear-gradient(100deg, #fff 0%, #ffe3ea 28%, #ffb2c1 46%, #ffd98a 64%, #fff 82%);
   -webkit-background-clip: text; background-clip: text; color: transparent; text-wrap: balance;
   filter: drop-shadow(0 6px 40px rgba(255, 77, 109, .28)); }
@@ -46,5 +48,5 @@ html.cosmos-off body { background:
 
 @media (max-width: 560px) {
   [data-cosmos=hero] .hero { min-height: calc(82svh - 70px); padding-bottom: 5svh; }
-  [data-cosmos=hero] .hero h1 { font-size: clamp(42px, 12.5vw, 70px); }
+  [data-cosmos=hero] .hero h1 { font-size: clamp(30px, 9.4vw, 70px); font-size: clamp(30px, 10.6cqi, 70px); }
 }
