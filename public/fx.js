@@ -151,24 +151,43 @@
   }
 
   // ---------- segmented choice: a pill slides to the checked option (radio groups) ----------
+  // Like Watermelon's animated tabs: on a change the pill first stretches over both options, then settles on the
+  // new one with a little spring. Options on different rows (wrapped on phones) just glide. Reduced motion: it jumps.
   function segmented(target) {
     list(target).forEach(box => {
       if (box.dataset.fxSeg || !box.querySelector('input[type=radio]')) return;
       box.dataset.fxSeg = '1';
       const pill = document.createElement('i'); pill.className = 'seg-pill'; pill.setAttribute('aria-hidden', 'true');
       box.prepend(pill); box.classList.add('seg-on');
-      const place = () => {
+      let prev = null, timer = null;
+      const rectOf = span => {
+        const b = box.getBoundingClientRect(), r = span.getBoundingClientRect();
+        return { x: r.left - b.left - box.clientLeft, y: r.top - b.top - box.clientTop, w: r.width, h: r.height };
+      };
+      const put = (r, mode) => {
+        pill.dataset.mode = mode;
+        pill.style.width = `${r.w}px`; pill.style.height = `${r.h}px`;
+        pill.style.transform = `translate(${r.x}px, ${r.y}px)`;
+      };
+      const place = (animate) => {
         const on = box.querySelector('input[type=radio]:checked'), span = on && on.nextElementSibling;
         if (!span || !span.offsetWidth) { pill.style.opacity = '0'; return; }
-        const b = box.getBoundingClientRect(), r = span.getBoundingClientRect();
+        box.querySelectorAll('label').forEach(l => l.classList.toggle('seg-active', l.contains(on)));
+        const r = rectOf(span);
         pill.style.opacity = '1';
-        pill.style.width = `${r.width}px`; pill.style.height = `${r.height}px`;
-        pill.style.transform = `translate(${r.left - b.left - box.clientLeft}px, ${r.top - b.top - box.clientTop}px)`;
+        clearTimeout(timer);
+        if (animate && prev && !reduced() && Math.abs(prev.y - r.y) < 2) {
+          // stretch over old + new, then settle
+          const x = Math.min(prev.x, r.x), w = Math.max(prev.x + prev.w, r.x + r.w) - x;
+          put({ x, y: r.y, w, h: r.h }, 'stretch');
+          timer = setTimeout(() => put(r, 'settle'), 150);
+        } else put(r, animate && !reduced() ? 'glide' : 'still');
+        prev = r;
       };
-      box.addEventListener('change', place);
-      addEventListener('resize', place);
-      if ('ResizeObserver' in window) new ResizeObserver(place).observe(box);
-      requestAnimationFrame(place);
+      box.addEventListener('change', () => place(true));
+      addEventListener('resize', () => place(false));
+      if ('ResizeObserver' in window) new ResizeObserver(() => place(false)).observe(box);
+      requestAnimationFrame(() => place(false));
     });
   }
 
