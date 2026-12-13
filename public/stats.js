@@ -40,7 +40,7 @@
         const t = await (await fetch(`/api/tests/${testId}`)).json();
         durations = (t.versions || []).map(v => v.duration || 0);
       }
-      const r = await fetch(`/api/tests/${testId}/stats?key=${encodeURIComponent(key)}${new URLSearchParams(location.search).get('all') === '1' ? '&all=1' : ''}`);
+      const r = await fetch(`/api/tests/${testId}/stats?key=${encodeURIComponent(key)}${new URLSearchParams(location.search).get('all') === '1' ? '&all=1' : ''}${(() => { const w = new URLSearchParams(location.search).get('who'); return w ? `&who=${encodeURIComponent(w)}` : ''; })()}`);
       if (!r.ok) return;
       const txt = await r.text();
       if (txt === lastJson) return;

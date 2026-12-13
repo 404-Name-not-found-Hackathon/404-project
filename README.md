@@ -90,7 +90,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `PUT` | `/api/tests/:id/versions/:i/audio?key=&duration=` | raw audio body |
 | `GET` | `/api/tests/:id` | public, blind test info for fans |
 | `POST` | `/api/tests/:id/sessions` | `{fanId, events:[{v,t,type}], reached:{v:sec}, ranking:[v,…]}` (every version once, best first; `favorite` = `ranking[0]`, old clients may send only `favorite`; `400` if not a permutation). One session per fan per test: `409` if this fan (id, `hm_fan` cookie or logged-in account, on any device) already sent one. `/results` and `/stats` add per version `avgRank`, `firsts`, `rankDist`, `borda`; `/stats` adds a Friedman test. Winner: most 1st places, ties by average rank, then completion |
-| `GET` | `/api/tests/:id/results?key=` | aggregated dashboard data |
+| `GET` | `/api/tests/:id/results?key=` | aggregated dashboard data. `&who=hitmaker\|maverick\|balanced\|new\|superfan\|genre:<key>` narrows it (and `/stats`) to one kind of listener |
 | `GET` | `/api/tests/:id/ai?key=` | producer notes (Claude, cached until new fans; `&refresh=1` to force) |
 | `GET` | `/api/tests/:id/stream?key=` | Server-Sent Events: `update` whenever a fan submits |
 | `GET` | `/api/tests/:id/export.csv?key=` | every tap, how far each fan got (`reached`) and their vote (`favorite`), one row each |
@@ -103,6 +103,8 @@ npm test             # unit tests (aggregation + AI notes)
 | `GET` | `/api/concerts/:id/results?key=` | setlist ranking, verdicts, show criteria, comments |
 | | `/api/auth/*`, `/api/me`, `/api/artists`, `/api/feed`, `/api/me/previews`, `PATCH /api/tests/:id`, `POST /api/tests/:id/start` | accounts, follows, feed and expiring previews: see [docs/accounts-spec.md](docs/accounts-spec.md). Demo accounts from the seed: `artist@demo.hm` / `fan@demo.hm`, password `demo1234` |
 | `GET` | `/api/tests/:id/listeners` | owner only: followers who listened (by name), other listeners as counts |
+| `GET` | `/api/tests/:id/audience` | artist only: who's listening ([lib/listeners.js](lib/listeners.js)): hitmakers / mavericks / balanced / new ears from each listener's record on other previews, genre ears, the hit forecast (votes weighted by record), how each genre's listeners vote, voices to watch |
+| `PUT` | `/api/tests/:id/genres?key=` | `{genres: [...]}` up to 3 for this preview (`[]` = use the artist's profile genres). Also `genres` on create and PATCH |
 | `GET` | `/qr.svg?data=` | QR code as SVG, generated on our server (`lib/qr.js`, no outside service) |
 | | limits | 10 tests, 40 uploads and 5 sign-ups per hour per IP/account (`429`), 100 MB audio per test (`413`); env `LIMIT_*_PER_HOUR`, `MAX_TEST_MB`. Ready / viewer state / `/api/me` details in the spec |
 | | `/api/me/points`, `/api/rewards`, `/api/me/rewards`, `/api/rewards/:id/claim`, `/api/me/vouchers`, `/api/me/fans`, `/api/rewards/:id/give`, `/api/vouchers/:code/redeem`, `/revoke` and `/cancel`, `/api/tests/:id/tap` (live), `/api/tests/:id/release`, `/api/me/news`, `/api/me/concerts` | points for serious reviews (scaled by a quality score), free-ticket batches, tickets given by hand to top fans, guest lists: see [docs/rewards-spec.md](docs/rewards-spec.md). Demo: `fan@demo.hm` has 85 points, the ticket costs 100 |

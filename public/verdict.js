@@ -6,7 +6,7 @@
   const $ = id => document.getElementById(id);
   const testId = location.pathname.split('/').pop();
   const params = new URLSearchParams(location.search);
-  const q = `key=${encodeURIComponent(params.get('key') || '')}${params.get('all') === '1' ? '&all=1' : ''}`;
+  const q = `key=${encodeURIComponent(params.get('key') || '')}${params.get('all') === '1' ? '&all=1' : ''}${params.get('who') ? `&who=${encodeURIComponent(params.get('who'))}` : ''}`;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const pct = x => `${Math.round(x * 100)}%`;
