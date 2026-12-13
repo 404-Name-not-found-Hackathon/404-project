@@ -31,7 +31,7 @@ fetch(`/api/concerts/${concertId}`).then(r => r.json()).then(c => {
   $('when').textContent = `Live review${c.date ? ' · ' + c.date : ''}`;
   $('title').textContent = `Were you at ${c.artist}?`;
   $('sub').textContent = `${c.venue} · ${c.setlist.length} songs. Tell the artist which ones won the room.`;
-  $('social').textContent = c.reviews ? `🤘 ${c.reviews} ${c.reviews === 1 ? 'fan has' : 'fans have'} reviewed the show` : '✨ Be the first to review the show';
+  $('social').textContent = '🤘 Your scores go straight to the artist';
   let done = c.alreadyReviewed; try { done = done || localStorage.getItem(`hm_gig_${concertId}`) === '1'; } catch {}
   if (done) { screen('thanks'); $('thanksTitle').textContent = 'Already counted 👌'; $('thanksText').textContent = 'You already reviewed this show. Thank you!'; return; }
   const q = new URLSearchParams(location.search).get('code');
@@ -129,9 +129,8 @@ $('send').onclick = async () => {
   try { localStorage.setItem(`hm_gig_${concertId}`, '1'); } catch {}
   screen('thanks');
   HMPoints.show($('ptsBox'), res.points); // "+N points" and the way to a free ticket
-  if (res.fanNumber) { $('rank').innerHTML = `You're reviewer <b>#${res.fanNumber}</b> of this show`; $('rank').classList.remove('hidden'); }
   const best = Object.entries(songs).sort((a, b) => b[1].score - a[1].score)[0];
-  prepareCard(res.fanNumber, best ? show.setlist[best[0]] : null);
+  prepareCard(best ? show.setlist[best[0]] : null);
   if (best) {
     $('topSong').innerHTML = `<p class="eyebrow">Your song of the night</p><h2>🔥 ${esc(show.setlist[best[0]])}</h2><p class="muted">The artist will see which songs fans like you loved most.</p>`;
     $('topSong').classList.remove('hidden');
@@ -141,11 +140,11 @@ $('send').onclick = async () => {
 
 // Story card: "I reviewed <artist> at <venue>", drawn right after sending so the share tap is instant
 let cardBlob = null;
-async function prepareCard(fanNumber, topSong) {
+async function prepareCard(topSong) {
   if (!window.HMShare || !show) return;
   try {
     cardBlob = await HMShare.make({ kicker: 'I was there', title: `I reviewed ${show.artist}`, sub: `at ${show.venue}`,
-      note: [show.date, fanNumber ? `reviewer #${fanNumber}` : ''].filter(Boolean).join(' · '),
+      note: show.date || '',
       stats: topSong ? [['My song of the night', `🔥 ${topSong}`]] : [],
       url: location.origin + location.pathname, cta: 'Were you there too? Scan and rate the show' });
     $('share').textContent = 'Share my story card';

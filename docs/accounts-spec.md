@@ -30,7 +30,7 @@ A **listen** = a distinct listener starting the preview (`fanKey` = `u:<userId>`
 - Session cookie `hm_session`: `HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`, plus `Secure` when the request came over HTTPS (`x-forwarded-proto: https` on Fly).
 - Login rate limit: max 10 failed attempts per email per 15 minutes → `429`.
 - Never return `passwordHash`, `passwordSalt` or `email` of other users.
-- The old `?key=adminKey` links keep working. A logged-in owner can open their dashboard without the key.
+- Statistics (results, stats, AI notes, live stream, CSV, listeners) are only for the artist: a preview with an owner opens only for that artist, logged in; the `?key=` link alone is not enough, and a fan account never gets in (403). Previews made without an account still open with `?key=adminKey`, but not for a fan account. Actions like uploading audio keep accepting the key.
 
 ## API
 | Method | Route | Body / result |
@@ -48,7 +48,7 @@ A **listen** = a distinct listener starting the preview (`fanKey` = `u:<userId>`
 | `POST` | `/api/tests` | as today; when logged in as artist also sets `ownerId`, and accepts `visibility`, `maxListens` |
 | `PATCH` | `/api/tests/:id` | owner only: `{maxListens?, visibility?, title?}` (raising the limit re-opens an expired preview) |
 | `POST` | `/api/tests/:id/start` | fan starts listening → `{listensLeft, audio: [urls]}` or `403` (followers only), `410` expired |
-| `GET` | `/api/tests/:id/listeners` | owner or `?key=` → `{total, followers: [{id, name, at}], otherAccounts, anonymous, followersTotal}`. Only followers are named; everyone else is a count |
+| `GET` | `/api/tests/:id/listeners` | owner only → `{total, followers: [{id, name, at}], otherAccounts, anonymous, followersTotal}`. Only followers are named; everyone else is a count |
 
 `preview` = `{id, title, artistId, artistName, versions: n, listens, maxListens, listensLeft, expired, visibility, publishedAt}`.
 

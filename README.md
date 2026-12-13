@@ -102,7 +102,7 @@ npm test             # unit tests (aggregation + AI notes)
 | `POST` | `/api/concerts/:id/reviews` | `{fanId, code, songs:{i:{score,tags}}, criteria, comment}`. `403` wrong code, `409` already reviewed |
 | `GET` | `/api/concerts/:id/results?key=` | setlist ranking, verdicts, show criteria, comments |
 | | `/api/auth/*`, `/api/me`, `/api/artists`, `/api/feed`, `/api/me/previews`, `PATCH /api/tests/:id`, `POST /api/tests/:id/start` | accounts, follows, feed and expiring previews: see [docs/accounts-spec.md](docs/accounts-spec.md). Demo accounts from the seed: `artist@demo.hm` / `fan@demo.hm`, password `demo1234` |
-| `GET` | `/api/tests/:id/listeners` | owner or `?key=`: followers who listened (by name), other listeners as counts |
+| `GET` | `/api/tests/:id/listeners` | owner only: followers who listened (by name), other listeners as counts |
 | `GET` | `/qr.svg?data=` | QR code as SVG, generated on our server (`lib/qr.js`, no outside service) |
 | | limits | 10 tests, 40 uploads and 5 sign-ups per hour per IP/account (`429`), 100 MB audio per test (`413`); env `LIMIT_*_PER_HOUR`, `MAX_TEST_MB`. Ready / viewer state / `/api/me` details in the spec |
 | | `/api/me/points`, `/api/rewards`, `/api/me/rewards`, `/api/rewards/:id/claim`, `/api/me/vouchers`, `/api/me/fans`, `/api/rewards/:id/give`, `/api/vouchers/:code/redeem`, `/revoke` and `/cancel`, `/api/tests/:id/tap` (live), `/api/tests/:id/release`, `/api/me/news`, `/api/me/concerts` | points for serious reviews (scaled by a quality score), free-ticket batches, tickets given by hand to top fans, guest lists: see [docs/rewards-spec.md](docs/rewards-spec.md). Demo: `fan@demo.hm` has 85 points, the ticket costs 100 |
@@ -111,6 +111,8 @@ npm test             # unit tests (aggregation + AI notes)
 | `GET` | `/api/health` | `{ok:true}` for the host's health check |
 
 Pages: `/` create · `/t/:id` fan link · `/d/:id?key=…` private dashboard · `/live` create a show · `/c/:id` fan review of a show · `/cd/:id?key=…` show dashboard.
+
+**Statistics are only for the artist.** `results`, `stats`, `ai`, `stream`, `export.csv`, `listeners` and a show's `results` need the artist who owns it, logged in: 401 for visitors, 403 for everyone else (fans included, even with the `?key=` link). A preview made without an account still opens with its key, but never for a fan account. After voting, fans see only their own review (`/reveal`): no vote shares, crowd ranking or counts.
 
 ## Deploy
 
