@@ -115,3 +115,9 @@ textarea { resize: vertical; }
 
 .st-head-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .guest .g-in { color: #6ee7b7; font-weight: 700; font-size: 13px; white-space: nowrap; }
+
+/* Edit form: Save on the left, Delete on the right (two taps) */
+.pv-save-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.pv-save-row button { min-height: 44px; margin-top: 0; }
+.pv-edit .danger { color: #ff8095; border-color: rgba(255, 77, 109, .35); }
+.pv-edit .danger.armed { color: #fff; background: #c81e44; border-color: transparent; }

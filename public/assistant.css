@@ -24,6 +24,7 @@
 .as-steps li.on::before { content: '◐'; color: var(--accent); }
 .as-steps li.done { opacity: .9; }
 .as-steps li.done::before { content: '✓'; color: #6ee7b7; }
+.as-slow { max-width: 34ch; margin: 0; line-height: 1.5; }
 .as-card.in { animation: as-in .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d, 0ms); }
 @keyframes as-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 .as-change { display: block; margin-top: 6px; font-style: normal; color: var(--text); font-size: 14px; }

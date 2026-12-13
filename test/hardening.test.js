@@ -51,3 +51,14 @@ test('a fan who made a quick test (no artist account) can open its dashboard wit
   const other = await signup('listener');
   assert.strictEqual((await call(other.cookie, `/api/tests/${t.id}/results?key=${t.adminKey}`)).status, 403, 'another fan holding the key');
 });
+
+test('deleting a preview: its artist, logged in; a key link alone only deletes a quick test without an account', async () => {
+  const artist = await signup('artist'), other = await signup('artist');
+  const t = await (await call(artist.cookie, '/api/tests', 'POST', JSON.stringify({ title: 'Gone', versionCount: 2 }))).json();
+  assert.strictEqual((await call(null, `/api/tests/${t.id}?key=${t.adminKey}`, 'DELETE')).status, 401, 'a passed-around key link');
+  assert.strictEqual((await call(other.cookie, `/api/tests/${t.id}?key=${t.adminKey}`, 'DELETE')).status, 403, 'another artist with the key');
+  assert.strictEqual((await call(artist.cookie, `/api/tests/${t.id}`, 'DELETE')).status, 200, 'the artist, from the studio');
+  assert.strictEqual((await call(artist.cookie, `/api/tests/${t.id}`)).status, 404);
+  const quick = await (await call(null, '/api/tests', 'POST', JSON.stringify({ artist: 'Guest', title: 'Quick', versionCount: 2 }))).json();
+  assert.strictEqual((await call(null, `/api/tests/${quick.id}?key=${quick.adminKey}`, 'DELETE')).status, 200);
+});

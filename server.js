@@ -831,6 +831,8 @@ async function handle(req, res) {
   // Delete a test (artist only): removes its sessions and audio files
   if (req.method === 'DELETE' && (m = /^\/api\/tests\/([\w-]+)$/.exec(p))) {
     const test = db.tests[m[1]]; requireAdmin(test, url, me);
+    // an artist's preview: only that artist, logged in (like the statistics); a key link that got passed around can't delete it
+    if (test.ownerId && !(me && me.id === test.ownerId)) return send(res, me ? 403 : 401, { error: 'Log in as the artist to delete this preview.' });
     for (const v of test.versions) if (v.file) fs.rm(path.join(UPLOAD_DIR, v.file), () => {});
     delete db.tests[test.id]; delete db.sessions[test.id]; save();
     return send(res, 200, { ok: true });
