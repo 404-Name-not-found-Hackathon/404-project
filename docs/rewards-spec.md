@@ -66,7 +66,7 @@ Session (`POST /api/tests/:id/sessions`) and concert review answers gain `points
 Claiming is all-or-nothing: check balance, stock and expiry, then write the `claim` entry, the voucher and `claimed + 1` in the same tick (Node is single-threaded, so no `await` in between).
 
 ### Also
-- `GET /api/me/concerts` (artist): `[{id, artist, venue, date, reviews, dashboardUrl}]`, for the studio's offer form. Shows created while logged in as an artist get `ownerId`; the owner opens `/api/concerts/:id/results` without `?key=`.
+- `GET /api/me/concerts` (artist): `[{id, artist, venue, date, reviews, dashboardUrl}]`, for the studio's offer form. Shows created while logged in as an artist get `ownerId`; only the owner, logged in, opens `/api/concerts/:id/results` (the key alone is not enough; fans get 403).
 - The concert results add `reviewsFromAccounts` (reviews that could earn points).
 - One concert review per account (`409` from any device), like track tests.
 - A ticket's QR encodes `<origin>/check?code=<CODE>`, so the artist's phone camera opens the door check with the code. `claim`, `give` and `/api/me/vouchers` return `qr: '/qr.svg?data=…'`.
