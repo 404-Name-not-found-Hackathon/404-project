@@ -51,7 +51,7 @@
       const fol = p.visibility === 'followers' ? '<span class="chip">Followers only</span>' : '';
       return `<a class="pcard${!open ? ' expired' : ''}${done ? ' reviewed' : ''}" href="/t/${esc(p.id)}" ${!open ? 'aria-disabled="true"' : ''}>
         <div><h3>“${esc(p.title)}”</h3><span class="by">${HMAvatar.html({ name: p.artistName, avatarUrl: p.artistAvatar }, 'xs')}${esc(p.artistName)} · ${p.versions} versions</span></div>
-        <span class="go">${done ? 'See results →' : p.expired ? 'Locked' : p.mine === 'started' ? 'Finish →' : 'Listen →'}</span>
+        <span class="go">${done ? 'Your review →' : p.expired ? 'Locked' : p.mine === 'started' ? 'Finish →' : 'Listen →'}</span>
         <div class="badges">${tag}${done ? '' : left}${fol}</div></a>`;
     }).join('');
   }

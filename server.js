@@ -187,6 +187,19 @@ function requireAdmin(test, url, me) {
   if (me && test.ownerId && me.id === test.ownerId) return;
   if (url.searchParams.get('key') !== test.adminKey) throw Object.assign(new Error('Not found or wrong key'), { status: 404 });
 }
+// Statistics (results, stats, AI notes, CSV, live stream, who listened) are for the artist only.
+// A preview or show with an owner: only that artist, logged in. A private link with the key is not enough,
+// so a dashboard link that gets passed around shows nothing to fans. A preview made without an account
+// opens with its key, but never for a fan account.
+function requireStats(item, url, me) {
+  if (!item) throw Object.assign(new Error('Not found or wrong key'), { status: 404 });
+  if (item.ownerId) {
+    if (me && me.id === item.ownerId) return;
+    throw Object.assign(new Error(me ? 'Only the artist can see these statistics.' : 'Log in as the artist to see these statistics.'), { status: me ? 403 : 401 });
+  }
+  if (me && me.role !== 'artist') throw Object.assign(new Error('Only the artist can see these statistics.'), { status: 403 });
+  if (url.searchParams.get('key') !== item.adminKey) throw Object.assign(new Error('Not found or wrong key'), { status: 404 });
+}
 
 // ---------- accounts (docs/accounts-spec.md) ----------
 const isHttps = req => String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
@@ -659,7 +672,7 @@ async function handle(req, res) {
     const alreadyVoted = (db.sessions[test.id] || []).some(s => s.fanId === fan || (me && s.userId === me.id));
     const qFan = url.searchParams.get('fan');
     const fanKey = me ? `u:${me.id}` : `f:${validFanId(qFan) ? qFan : fan}`;
-    return send(res, 200, { ...publicTest(test, { me, fanKey }), alreadyVoted, fans: (db.sessions[test.id] || []).length });
+    return send(res, 200, { ...publicTest(test, { me, fanKey }), alreadyVoted }); // no review counts for fans: numbers are the artist's
   }
 
   // Fan submits a listening session
@@ -719,12 +732,12 @@ async function handle(req, res) {
     save();
     broadcast(test.id);
     res.setHeader('Set-Cookie', fanCookie(fanId));
-    return send(res, 201, { ok: true, fanNumber: db.sessions[test.id].length, points });
+    return send(res, 201, { ok: true, points }); // no counts for fans
   }
 
   // CSV export of every tap (plus how far each fan got and their vote), for the artist
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/export\.csv$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url, me);
+    const test = db.tests[m[1]]; requireStats(test, url, me);
     const rows = [['session_id', 'submitted_at', 'version_idx', 'version_label', 'type', 'seconds']];
     const label = v => test.versions[v] ? test.versions[v].label : '';
     for (const s of db.sessions[test.id] || []) {
@@ -753,7 +766,7 @@ async function handle(req, res) {
 
   // Statistics for the artist: rater-corrected ratings with CIs, significance tests, notes + sentiment
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/stats$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url, me);
+    const test = db.tests[m[1]]; requireStats(test, url, me);
     const all = db.sessions[test.id] || [];
     return send(res, 200, analyze(test, url.searchParams.get('all') === '1' ? all : trusted(all)));
   }
@@ -780,7 +793,7 @@ async function handle(req, res) {
     if (!validFanId(fan)) { fan = newId(12); res.setHeader('Set-Cookie', fanCookie(fan)); }
     const reviews = db.concertReviews[c.id] || [];
     return send(res, 200, { id: c.id, artist: c.artist, venue: c.venue, date: c.date, setlist: c.setlist,
-      reviews: reviews.length, alreadyReviewed: reviews.some(r => r.fanId === fan),
+      alreadyReviewed: reviews.some(r => r.fanId === fan),
       criteria: SHOW_CRITERIA, songTags: SONG_TAGS });
   }
   // Fan review: { fanId, code, songs: { i: { score, tags[] } }, criteria: {sound, energy, setlist, crowd}, comment }
@@ -812,7 +825,7 @@ async function handle(req, res) {
     const points = award(me, 'concert', c.id, result, `Concert review: ${c.artist} @ ${c.venue}`);
     save(); broadcast('concert:' + c.id);
     res.setHeader('Set-Cookie', fanCookie(fanId));
-    return send(res, 201, { ok: true, fanNumber: list.length, points });
+    return send(res, 201, { ok: true, points }); // no counts for fans
   }
   // Check the show code as soon as the fan types 4 digits (for instant feedback); wrong guesses are limited
   if (req.method === 'POST' && (m = /^\/api\/concerts\/([\w-]+)\/check-code$/.exec(p))) {
@@ -827,8 +840,7 @@ async function handle(req, res) {
   }
 
   if (req.method === 'GET' && (m = /^\/api\/concerts\/([\w-]+)\/results$/.exec(p))) {
-    const c = db.concerts[m[1]];
-    if (!c || !((me && c.ownerId && me.id === c.ownerId) || url.searchParams.get('key') === c.adminKey)) return send(res, 404, { error: 'Not found or wrong key' });
+    const c = db.concerts[m[1]]; requireStats(c, url, me);
     const reviews = db.concertReviews[c.id] || [];
     return send(res, 200, { concert: { id: c.id, artist: c.artist, venue: c.venue, date: c.date, setlist: c.setlist, code: c.code },
       ...analyzeConcert(c, reviews), reviewsFromAccounts: reviews.filter(r => r.userId).length });
@@ -958,7 +970,7 @@ async function handle(req, res) {
 
   // Who started this preview (owner or ?key=): followers by name, everyone else only as counts.
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/listeners$/.exec(p))) {
-    const t = db.tests[m[1]]; requireAdmin(t, url, me);
+    const t = db.tests[m[1]]; requireStats(t, url, me);
     const listens = t.listens || [];
     const followers = [];
     let otherAccounts = 0, anonymous = 0;
@@ -1338,7 +1350,7 @@ async function handle(req, res) {
 
   // Artist dashboard data
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/results$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url, me);
+    const test = db.tests[m[1]]; requireStats(test, url, me);
     // Statistics use only the reviews we trust; ?all=1 shows everything. `trust` explains what was left out.
     const all = db.sessions[test.id] || [], ok = trusted(all), showAll = url.searchParams.get('all') === '1';
     const why = {}; for (const x of all) if (trustOf(x) < TRUST_MIN) for (const f of (x.trust || x.quality || { flags: [] }).flags) why[f] = (why[f] || 0) + 1;
@@ -1354,7 +1366,7 @@ async function handle(req, res) {
 
   // Producer notes written by Claude (cached until new fans arrive). ?refresh=1 forces a new call.
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/ai$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url, me);
+    const test = db.tests[m[1]]; requireStats(test, url, me);
     const sessions = db.sessions[test.id] || [];
     const cached = aiCache.get(test.id);
     if (cached && cached.sessions === sessions.length && !url.searchParams.get('refresh')) return send(res, 200, cached.result);
@@ -1365,7 +1377,7 @@ async function handle(req, res) {
 
   // Live stream: dashboard gets an `update` event whenever a fan submits.
   if (req.method === 'GET' && (m = /^\/api\/tests\/([\w-]+)\/stream$/.exec(p))) {
-    const test = db.tests[m[1]]; requireAdmin(test, url, me);
+    const test = db.tests[m[1]]; requireStats(test, url, me);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write('retry: 3000\n\n');
     if (!streams.has(test.id)) streams.set(test.id, new Set());

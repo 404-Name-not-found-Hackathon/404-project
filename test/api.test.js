@@ -125,7 +125,7 @@ test('ratings and notes are stored, stats and reveal work', async () => {
   // reveal only after voting
   assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/reveal?fan=someone-else`)).status, 403);
   const rv = await (await fetch(`${BASE}/api/tests/${t.id}/reveal`, { headers: { Cookie: cookie } })).json();
-  assert.strictEqual(rv.myPick, 1); assert.strictEqual(rv.versions[1].label, 'Mix "B"'); assert.ok(rv.badge.name);
+  assert.strictEqual(rv.myPick, 1); assert.strictEqual(rv.versions[1].label, 'Mix "B"'); assert.ok(!('total' in rv) && !('agree' in rv));
 });
 
 // ---------- what fans rate is up to the artist ----------
@@ -243,7 +243,7 @@ test('follow, artist profile, search, feed', async () => {
   assert.strictEqual((await (await as(fan.cookie, '/api/feed')).json()).length, 0);
 });
 
-test('listeners: followers by name, others only counted, owner or key only', async () => {
+test('listeners: followers by name, others only counted, owner only', async () => {
   const art = await signup('artist', 'Owner Band'), fol = await signup('listener', 'Follower Fan'), other = await signup('listener', 'Not Following');
   const t = await preview(art, { maxListens: 10 });
   await as(fol.cookie, `/api/artists/${art.user.id}/follow`, 'POST', {});
@@ -255,9 +255,10 @@ test('listeners: followers by name, others only counted, owner or key only', asy
   assert.strictEqual(r.followersTotal, 1);
   assert.deepStrictEqual(r.followers.map(f => f.name), ['Follower Fan']);
   assert.ok(!JSON.stringify(r).includes('Not Following'), 'non-followers are not named');
-  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners?key=${t.adminKey}`)).status, 200);
-  assert.strictEqual((await as(fol.cookie, `/api/tests/${t.id}/listeners`)).status, 404);
-  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners`)).status, 404);
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners?key=${t.adminKey}`)).status, 401, 'the key link alone is not enough');
+  assert.strictEqual((await as(fol.cookie, `/api/tests/${t.id}/listeners`)).status, 403);
+  assert.strictEqual((await as(fol.cookie, `/api/tests/${t.id}/listeners?key=${t.adminKey}`)).status, 403, 'not even a fan holding the key');
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/listeners`)).status, 401);
 });
 
 test('expiry at exactly N listens, same listener counted once, audio refused after expiry', async () => {
@@ -299,7 +300,9 @@ test('followers-only previews and owner dashboard without key', async () => {
   assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/start`, 'POST', {})).status, 200);
   // dashboard data: owner without ?key=, others not
   assert.strictEqual((await as(art.cookie, `/api/tests/${t.id}/results`)).status, 200);
-  assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/results`)).status, 404);
+  assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/results`)).status, 403);
+  for (const path of ['results', 'stats', 'ai', 'export.csv', 'listeners'])
+    assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/${path}?key=${t.adminKey}`)).status, 403, `${path}: fans never, even with the key`);
   const mine = await (await as(art.cookie, '/api/me/previews')).json();
   assert.strictEqual(mine.length, 1); assert.strictEqual(mine[0].visibility, 'followers'); assert.ok(mine[0].dashboardUrl.startsWith(`/d/${t.id}`));
   assert.strictEqual((await as(fan.cookie, '/api/me/previews')).status, 403);
@@ -361,7 +364,7 @@ test('one vote per account across devices; anonymous unchanged', async () => {
   assert.strictEqual(b.status, 409); assert.strictEqual((await b.json()).duplicate, true);
   const rv = await (await as(laptop, `/api/tests/${t.id}/reveal`)).json();
   assert.deepStrictEqual(rv.myRanking, [0, 1, 2]);
-  assert.ok(Array.isArray(rv.crowdRanking));
+  assert.ok(!('crowdRanking' in rv), 'no crowd numbers for fans');
   // anonymous fans: still one per fanId, a different fanId may vote
   assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0003', ranking: [1, 0, 2] })).status, 201);
   assert.strictEqual((await post(`/api/tests/${t.id}/sessions`, { fanId: 'anon-fan-0003', ranking: [1, 0, 2] })).status, 409);
@@ -369,12 +372,15 @@ test('one vote per account across devices; anonymous unchanged', async () => {
 });
 
 // ---------- #30 reveal + show code ----------
-test('reveal tells a returning fan their fan number', async () => {
+test('reveal: a returning fan sees their own review, never the vote split', async () => {
   const t = await newTest();
   await post(`/api/tests/${t.id}/sessions`, { fanId: 'reveal-first-01', favorite: 0 });
   await post(`/api/tests/${t.id}/sessions`, { fanId: 'reveal-second-02', favorite: 1 });
   const rv = await (await fetch(`${BASE}/api/tests/${t.id}/reveal?fan=reveal-second-02`)).json();
-  assert.strictEqual(rv.fanNumber, 2);
+  assert.strictEqual(rv.myPick, 1);
+  assert.ok(!('fanNumber' in rv) && !('total' in rv) && rv.versions.every(v => !('share' in v) && !('votes' in v)));
+  const info = await (await fetch(`${BASE}/api/tests/${t.id}`)).json();
+  assert.ok(!('fans' in info), 'no review count on the fan page');
 });
 
 test('show code check: right, wrong, and limited guesses', async () => {
@@ -876,7 +882,7 @@ test('segments: followers vs new listeners; the owner dashboard gets playable si
   await as(fol.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'seg-fan-0001', reached: { 0: 1, 1: 1 }, ranking: [0, 1] });
   await as(stranger.cookie, `/api/tests/${t.id}/sessions`, 'POST', { fanId: 'seg-fan-0002', reached: { 0: 1, 1: 1 }, ranking: [1, 0] });
   await post(`/api/tests/${t.id}/sessions`, { fanId: 'seg-fan-0003', reached: { 0: 1, 1: 1 }, ranking: [1, 0] });
-  const res = await (await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}`)).json();
+  const res = await (await as(art.cookie, `/api/tests/${t.id}/results`)).json();
   assert.strictEqual(res.segments.followers.n, 1); assert.strictEqual(res.segments.followers.winner, 0);
   assert.strictEqual(res.segments.newcomers.n, 2); assert.strictEqual(res.segments.newcomers.winner, 1);
   const url = res.test.versions[0].audioUrl;
@@ -945,4 +951,19 @@ test('plans: nothing is created while the title is missing; more than 3 versions
   mockChat = planText('Done.', [{ type: 'create_preview', title: 'Big One', versions: 5, labels: ['A', 'B', 'C', 'D', 'E'] }]);
   const b = await say(art.cookie, { conversationId: a.conversation.id, message: 'call it "Big One", 5 versions' });
   assert.strictEqual(b.plan.actions[0].versions, 3); assert.strictEqual(b.plan.actions[0].askedVersions, 5); assert.ok(b.plan.warnings.length);
+});
+
+test('statistics are the artist\'s: fans never see them, not with the key, not for shows', async () => {
+  const fan = await signup('listener', 'Curious Fan');
+  // a preview made without an account still opens with its key, but not for a fan account
+  const t = await newTest();
+  assert.strictEqual((await fetch(`${BASE}/api/tests/${t.id}/results?key=${t.adminKey}`)).status, 200);
+  assert.strictEqual((await as(fan.cookie, `/api/tests/${t.id}/results?key=${t.adminKey}`)).status, 403);
+  // a show with an owner: only that artist
+  const art = await signup('artist', 'Stats Owner');
+  const c = await (await as(art.cookie, '/api/concerts', 'POST', { artist: 'Stats Owner', venue: 'Club', setlist: 'One\nTwo' })).json();
+  assert.strictEqual((await as(art.cookie, `/api/concerts/${c.id}/results`)).status, 200);
+  assert.strictEqual((await fetch(`${BASE}/api/concerts/${c.id}/results?key=${c.adminKey}`)).status, 401);
+  assert.strictEqual((await as(fan.cookie, `/api/concerts/${c.id}/results?key=${c.adminKey}`)).status, 403);
+  assert.ok(!('reviews' in (await (await fetch(`${BASE}/api/concerts/${c.id}`)).json())), 'no review count on the fan page');
 });

@@ -18,7 +18,13 @@ function ciBar(mean, low, high, avg) {
 async function refresh() {
   const r = await fetch(`/api/concerts/${id}/results?key=${encodeURIComponent(key)}`);
   const d = await r.json();
-  if (!r.ok) { $('title').textContent = 'Dashboard not found. Check your private link.'; return; }
+  if (!r.ok) {
+    // statistics are only for the artist: 401 = not logged in, 403 = logged in as someone else
+    const next = encodeURIComponent(location.pathname + location.search);
+    if (r.status === 401) $('title').innerHTML = `Only the artist can see this. <a href="/login?next=${next}">Log in</a> with the artist’s account.`;
+    else $('title').textContent = r.status === 403 ? 'Only the artist can see these statistics.' : 'Dashboard not found. Check your private link.';
+    return;
+  }
   const c = d.concert;
   $('title').textContent = `${c.artist} live`;
   $('sub').textContent = `${c.venue}${c.date ? ' · ' + c.date : ''} · ${c.setlist.length} songs`;

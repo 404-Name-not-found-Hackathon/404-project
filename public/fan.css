@@ -209,6 +209,7 @@ body.fan {
 }
 .orders > .ocol:first-of-type { grid-column: 1; }
 .orders > .ocol:last-of-type { grid-column: 3; }
+.orders > .ocol.solo { grid-column: 1 / -1; } /* only the fan's own order: no crowd column */
 
 /* ranking (#22): cards with a big place number, arrows for thumbs, drag for mice */
 .rank-hint { color: var(--muted); font-size: 15px; margin: 6px 0 0; }

@@ -48,7 +48,7 @@ fetch('/api/me', { credentials: 'same-origin' }).then(r => r.json()).then(d => {
 function showAlreadyDone() {
   show('thanks');
   $('thanksTitle').textContent = 'Already counted 👌';
-  $('thanksText').textContent = 'You already sent feedback for this track. Here is how everyone voted so far:';
+  $('thanksText').textContent = 'You already sent feedback for this track. Here is your review: the results go to the artist.';
   showReveal();
 }
 
@@ -64,7 +64,7 @@ fetch(`/api/tests/${testId}${fanId ? `?fan=${encodeURIComponent(fanId)}` : ""}`)
   $('hTitle').textContent = `${t.artist} needs your ears`;
   $('hSub').textContent = `“${t.title}” isn't out yet. Help pick the final version.`;
   $('nCount').textContent = t.versions.length;
-  $('social').textContent = t.fans > 0 ? `🔥 ${t.fans} ${t.fans === 1 ? 'fan has' : 'fans have'} already listened` : '✨ Be one of the very first to hear it';
+  $('social').textContent = '🔒 Only the artist sees the results';
   // blind + random order so position doesn't bias results
   order = t.versions.map(v => v.idx).sort(() => Math.random() - 0.5);
   $('dots').innerHTML = order.map(() => '<i></i>').join('');
@@ -472,18 +472,14 @@ $('submit').onclick = async () => {
   const res = await r.json().catch(() => ({}));
   show('thanks');
   HMPoints.show($('ptsBox'), res.points); // "+N points" and the way to a free ticket
-  if (res.fanNumber) {
-    $('rank').innerHTML = `You're fan <b>#${res.fanNumber}</b> to hear this track`;
-    $('rank').classList.remove('hidden');
-  }
   const W = innerWidth;
   for (let k = 0; k < 5; k++) setTimeout(() => burst(W * (0.15 + 0.7 * Math.random()), innerHeight * 0.75, ['🔥', '✨', '🎶', '❤️'], 6), k * 180);
   showReveal(true);
 };
 
 // ---------- after voting: the reveal ----------
-// Cards flip from "Version 2" to the artist's name for it, the fan's order sits next to the crowd's,
-// confetti if the fan's #1 is the crowd's #1, then the listener type pops in. Motion: transform/opacity only.
+// Cards flip from "Version 2" to the artist's name for it, then the fan's own order and how they listened.
+// No vote shares or crowd ranking: the statistics are only for the artist. Motion: transform/opacity only.
 const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let shareBlob = null, reveal = null;
@@ -495,76 +491,47 @@ async function showReveal(fresh = false) {
   reveal = r;
   const name = v => (r.versions[v] || {}).label || `Version ${v + 1}`;
   const heardAs = v => { const i = order.indexOf(v); return i >= 0 ? `Version ${i + 1}` : `Version ${v + 1}`; };
-  if (r.fanNumber && $('rank').classList.contains('hidden')) {
-    $('rank').innerHTML = `You're fan <b>#${r.fanNumber}</b> to hear this track`; $('rank').classList.remove('hidden');
-  }
 
   // 1. flip cards, in the order the fan heard them
   const heard = order.length ? order : r.versions.map(v => v.idx);
+  const mine = r.myRanking || [];
   $('flips').innerHTML = heard.map((v, i) => {
-    const x = r.versions[v];
-    const meta = `${Math.round(x.share * 100)}% picked it${x.avgRank != null ? ` · avg. place ${x.avgRank}` : ''}`;
+    const place = mine.indexOf(v);
+    const meta = place > 0 ? `Your #${place + 1}` : ''; // #1 is already marked on the card
     return `<div class="flip ${v === r.myPick ? 'mine' : ''}" style="--i:${i}">
       <div class="flip-inner">
         <div class="face front"><span class="muted small">You heard</span><b>${esc(heardAs(v))}</b></div>
-        <div class="face back"><span class="muted small">${esc(heardAs(v))} was</span><b>${esc(x.label)}</b><span class="small">${meta}</span></div>
+        <div class="face back"><span class="muted small">${esc(heardAs(v))} was</span><b>${esc(name(v))}</b>${meta ? `<span class="small">${meta}</span>` : ''}</div>
       </div></div>`;
   }).join('');
 
-  // 2. your order vs everyone, with lines between the same version
-  const mine = r.myRanking || [], crowd = r.crowdRanking || [];
-  $('ordersTitle').textContent = mine.length > 1 ? 'Your order vs everyone' : 'Your pick vs everyone';
-  $('orders').innerHTML = `
-    <div class="ocol"><p class="eyebrow">You</p>${mine.map((v, i) => `<div class="oitem" data-v="${v}"><span class="place">${i + 1}</span><span>${esc(name(v))}</span></div>`).join('')}</div>
-    <svg class="olines" aria-hidden="true"></svg>
-    <div class="ocol"><p class="eyebrow">Everyone</p>${crowd.map((v, i) => `<div class="oitem" data-v="${v}"><span class="place">${i + 1}</span><span>${esc(name(v))}</span></div>`).join('')}</div>`;
-  $('revealNote').textContent = `${r.total} ${r.total === 1 ? 'fan has' : 'fans have'} voted so far. The names are the artist's working titles.`
-    + (r.agree != null ? ` ${Math.round(r.agree * 100)}% picked the same #1 as you.` : '');
+  // 2. the fan's own order
+  $('ordersTitle').textContent = mine.length > 1 ? 'Your order' : 'Your pick';
+  $('orders').innerHTML = `<div class="ocol solo">${mine.map((v, i) => `<div class="oitem"><span class="place">${i + 1}</span><span>${esc(name(v))}</span></div>`).join('')}</div>`;
+  $('revealNote').textContent = 'The names are the artist\'s working titles. How everyone voted stays with the artist.';
+  $('callout').innerHTML = '🔒 Sent to the artist';
+  $('callout').className = 'callout hit';
 
-  // 3. called it?
-  const called = mine.length && crowd.length && mine[0] === crowd[0];
-  $('callout').innerHTML = called ? '🎯 You called it' : '🦄 Unique taste';
-  $('callout').className = `callout ${called ? 'hit' : 'unique'}`;
-
-  // 4. listener type, last
-  if (r.badge) {
-    $('thanksEmoji').textContent = r.badge.emoji;
-    $('badgeCard').innerHTML = `<p class="eyebrow">Your listener type</p><h2>${r.badge.emoji} ${esc(r.badge.name)}</h2><p class="muted">${esc(r.badge.text)}</p>
+  // 3. how they listened, last
+  const m = r.mine || {}, bits = [m.loves ? `🔥 ${m.loves} love tap${m.loves === 1 ? '' : 's'}` : '', m.notes ? `📝 ${m.notes} note${m.notes === 1 ? '' : 's'}` : ''].filter(Boolean);
+  if ((r.traits && r.traits.length) || bits.length) {
+    $('badgeCard').innerHTML = `<p class="eyebrow">How you listened</p>${bits.length ? `<p class="muted">${bits.join(' · ')}</p>` : ''}
       ${r.traits && r.traits.length ? `<div class="traits">${r.traits.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}`;
   } else $('badgeCard').classList.add('hidden');
 
   $('reveal').classList.remove('hidden');
   requestAnimationFrame(() => {
-    drawLines();
     const step = reduced() ? 0 : 150, flipDone = reduced() ? 0 : 500 + step * (heard.length - 1);
     [...$('flips').children].forEach((f, i) => setTimeout(() => f.classList.add('on'), (reduced() ? 0 : 250) + i * step));
     setTimeout(() => {
       $('orders').classList.add('on');
       $('callout').classList.add('on');
-      if (called && fresh) { HMShare.confetti(); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); }
+      if (fresh) { HMShare.confetti(); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); }
     }, flipDone + (reduced() ? 0 : 250));
     setTimeout(() => $('badgeCard').classList.add('on'), flipDone + (reduced() ? 0 : 650));
   });
   prepareShareCard();
 }
-
-function drawLines() {
-  const box = $('orders'), svg = box && box.querySelector('.olines');
-  if (!svg) return;
-  const b = box.getBoundingClientRect(), s = svg.getBoundingClientRect();
-  svg.setAttribute('viewBox', `0 0 ${s.width} ${b.height}`);
-  svg.style.height = `${b.height}px`;
-  const cols = box.querySelectorAll('.ocol'), left = cols[0].querySelectorAll('.oitem'), right = cols[1].querySelectorAll('.oitem');
-  let html = '';
-  left.forEach((el, i) => {
-    const twin = [...right].find(x => x.dataset.v === el.dataset.v); if (!twin) return;
-    const y1 = el.getBoundingClientRect().top + el.offsetHeight / 2 - b.top, y2 = twin.getBoundingClientRect().top + twin.offsetHeight / 2 - b.top;
-    const same = [...right].indexOf(twin) === i;
-    html += `<path d="M0 ${y1} C ${s.width / 2} ${y1}, ${s.width / 2} ${y2}, ${s.width} ${y2}" class="${same ? 'same' : ''}"/>`;
-  });
-  svg.innerHTML = html;
-}
-addEventListener('resize', () => { if (reveal) drawLines(); });
 
 // The story card is drawn as soon as the reveal is shown, so the share tap opens the share sheet at once.
 async function prepareShareCard() {
@@ -573,8 +540,8 @@ async function prepareShareCard() {
   try {
     shareBlob = await HMShare.make({
       kicker: 'I heard it before release', title: test.title, sub: `by ${test.artist}`,
-      note: r.fanNumber ? `fan #${r.fanNumber}` : '',
-      stats: [top && ['My #1', top.label], r.badge && ['Listener type', `${r.badge.emoji} ${r.badge.name}`]].filter(Boolean),
+      note: '',
+      stats: [top && ['My #1', top.label]].filter(Boolean),
       url: location.origin + location.pathname,
     });
   } catch { shareBlob = null; }
