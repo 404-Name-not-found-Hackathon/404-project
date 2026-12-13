@@ -5,11 +5,10 @@
    variables are not merged yet. */
 .rw-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .rw-btn { min-height: 44px; }
-.rw-btn, .rw-link, .rw-navlink, .rw-qrbtn, .rw-full-close { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.rw-btn, .rw-link, .rw-qrbtn, .rw-full-close { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .rw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 .rw-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
-.rw-navlink { display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; color: var(--text); font-size: 14px; font-weight: 700; letter-spacing: 0; text-decoration: none; }
-.rw-btn:focus-visible, .rw-link:focus-visible, .rw-navlink:focus-visible, .rw-qrbtn:focus-visible, .rw-history > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rw-btn:focus-visible, .rw-link:focus-visible, .rw-qrbtn:focus-visible, .rw-history > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Thank-you screens: points earned + progress to the next free ticket */
 .rw-earned { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }

@@ -192,14 +192,20 @@ function readBody(req, limit) {
 }
 async function readJson(req) {
   const buf = await readBody(req, 1024 * 1024);
-  try { return JSON.parse(buf.toString('utf8') || '{}'); }
+  let b;
+  try { b = JSON.parse(buf.toString('utf8') || '{}'); }
   catch { throw Object.assign(new Error('Invalid JSON'), { status: 400 }); }
+  // every route reads fields off an object: null, [], "x" or 5 would crash it with a 500
+  if (!b || typeof b !== 'object' || Array.isArray(b)) throw Object.assign(new Error('Expected a JSON object'), { status: 400 });
+  return b;
 }
 function parseCookies(req) {
   const out = {};
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    // a malformed cookie (any cookie on the domain, e.g. "x=%") must not turn every page into a 500
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch {}
   }
   return out;
 }
@@ -230,7 +236,9 @@ function requireStats(item, url, me) {
     if (me && me.id === item.ownerId) return;
     throw Object.assign(new Error(me ? 'Only the artist can see these statistics.' : 'Log in as the artist to see these statistics.'), { status: me ? 403 : 401 });
   }
-  if (me && me.role !== 'artist') throw Object.assign(new Error('Only the artist can see these statistics.'), { status: 403 });
+  // no owner (a quick test made without an artist account): the key link opens it, but not for a fan account,
+  // unless that fan made it themselves from the landing page's "Just want to try it?"
+  if (me && me.role !== 'artist' && item.createdBy !== me.id) throw Object.assign(new Error('Only the artist can see these statistics.'), { status: 403 });
   if (url.searchParams.get('key') !== item.adminKey) throw Object.assign(new Error('Not found or wrong key'), { status: 404 });
 }
 
@@ -384,7 +392,7 @@ function createTest(me, b) {
     question: String(b.question || 'Which version would you add to your playlist?').slice(0, 200),
     versions: Array.from({ length: n }, (_, i) => ({ label: String((b.labels || [])[i] || `Version ${'ABC'[i]}`).slice(0, 60), file: null, duration: null })),
     createdAt: Date.now(),
-    ownerId: asArtist ? me.id : null, visibility: asArtist ? (b.visibility || 'link') : 'link',
+    ownerId: asArtist ? me.id : null, createdBy: me && !asArtist ? me.id : undefined, visibility: asArtist ? (b.visibility || 'link') : 'link',
     maxListens: asArtist ? ml.value : null, listens: [], publishedAt: Date.now(), criteria: cr.value,
   };
   if (gs.value && gs.value.length) test.genres = gs.value; // else the artist's profile genres
@@ -399,7 +407,8 @@ function createConcert(me, b) {
     .map(x => String(x).trim().slice(0, 100)).filter(Boolean).slice(0, 40);
   if (!artist || !venue || setlist.length < 1) return R(400, { error: 'artist, venue and at least one song are required' });
   const c = { id: newId(), adminKey: newId(12), artist, venue, date: String(b.date || '').slice(0, 40),
-    code: String(1000 + crypto.randomInt(9000)), setlist, createdAt: Date.now(), ownerId: me && me.role === 'artist' ? me.id : null };
+    code: String(1000 + crypto.randomInt(9000)), setlist, createdAt: Date.now(), ownerId: me && me.role === 'artist' ? me.id : null,
+    createdBy: me && me.role !== 'artist' ? me.id : undefined };
   db.concerts[c.id] = c; db.concertReviews[c.id] = []; save();
   return R(201, { id: c.id, adminKey: c.adminKey, code: c.code });
 }

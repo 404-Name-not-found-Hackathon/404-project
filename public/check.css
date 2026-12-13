@@ -1,11 +1,5 @@
 /* Door check (#38): used one-handed at a dark venue door, so everything is big. */
 .check .wrap { padding-top: calc(20px + env(safe-area-inset-top)); }
-.ck-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
-.ck-top .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .5px; color: var(--text); text-decoration: none; margin: 0; }
-.ck-top .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--love); box-shadow: 0 0 16px var(--love); }
-.ck-top a.muted { min-height: 44px; display: inline-flex; align-items: center; }
-.demo-note { font-size: 14px; color: var(--accent); background: rgba(255, 209, 102, .08); border: 1px dashed rgba(255, 209, 102, .4);
-  border-radius: 12px; padding: 10px 14px; margin: 0 0 16px; }
 .ck-scan { width: 100%; justify-content: center; min-height: 64px; font-size: 18px; margin: 8px 0 16px; }
 .ck-form label { margin-top: 0; }
 .ck-form input { font-size: 28px; letter-spacing: .25em; text-align: center; text-transform: uppercase; font-family: ui-monospace, Menlo, monospace; padding: 14px; }

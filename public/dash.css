@@ -122,6 +122,3 @@
 .intro .vbar div, .intro .vs-bar, .intro .rbar span { transform-origin: left; animation: growX var(--t-slow) var(--ease-out) both; }
 @keyframes growX { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .intro .vbar div, .intro .vs-bar, .intro .rbar span { animation: none; } }
-
-.hdr-link { font-weight: 600; font-size: 14px; color: var(--muted); text-decoration: none; margin-left: 6px; }
-.hdr-link:hover { color: var(--text); }
