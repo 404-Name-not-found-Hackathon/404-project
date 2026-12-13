@@ -1,5 +1,5 @@
 /* Statistics panel on the artist dashboard */
-.stats-hero { background: linear-gradient(160deg, rgba(255, 209, 102, .08), transparent 60%), var(--panel); }
+
 .how { margin-top: 8px; color: var(--muted); font-size: 13px; }
 .how summary { cursor: pointer; font-weight: 700; color: var(--text); }
 .how p { line-height: 1.6; }

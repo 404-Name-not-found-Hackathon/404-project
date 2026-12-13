@@ -5,7 +5,6 @@ const q = `key=${encodeURIComponent(key)}${new URLSearchParams(location.search).
 const audio = $('audio');
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const VCOLORS = ['#c084fc', '#34d399', '#fb923c'];
 const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const emit = (name, detail) => document.dispatchEvent(new CustomEvent(name, { detail }));

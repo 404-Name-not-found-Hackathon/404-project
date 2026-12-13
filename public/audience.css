@@ -48,12 +48,12 @@ a.aud-chip:hover { border-color: #4a4a5a; }
 .aud-gh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
 .aud-gh small { color: var(--muted); font-size: 12px; }
 .aud-gv { font-size: 14px; font-weight: 700; text-align: right; white-space: nowrap; }
-.aud-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; color: var(--accent); background: rgba(255, 209, 102, .1); }
+.aud-tag { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; color: var(--accent); background: rgba(255, 209, 102, .1); }
 .aud-tg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .06); font-size: 14px; }
 .aud-tg > span:first-child { color: var(--muted); }
 .aud-tg small { font-size: 12px; }
 .aud-g { padding: 3px 10px; border-radius: 99px; background: rgba(255, 255, 255, .06); font-size: 13px; font-weight: 600; }
-.dash .aud-link { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 6px !important; min-height: 36px; color: var(--accent) !important; font-weight: 700; cursor: pointer; font-size: 14px; }
+.dash .aud-link { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 6px !important; min-height: 44px; color: var(--accent) !important; font-weight: 700; cursor: pointer; font-size: 14px; }
 .aud-gpick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .dash .aud-gb { min-height: 36px; padding: 0 12px !important; border-radius: 99px !important; font-size: 13px; font-weight: 600; background: rgba(255, 255, 255, .04) !important;
   border: 1px solid var(--line) !important; color: var(--muted) !important; box-shadow: none !important; }

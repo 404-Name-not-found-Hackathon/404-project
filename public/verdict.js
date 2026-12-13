@@ -151,7 +151,6 @@
     const ratio = a.rs.share ? a.ws.share / a.rs.share : null;
     const lead = `${pct(a.ws.share)} of fans ranked it first${ratio && ratio >= 1.5 ? `, ${ratio.toFixed(1)}× the next version` : ''}, and they stayed for ${pct(a.win.completion)} of it.`;
     const trust = data.trust || { share: 100, excluded: 0, total: a.n };
-    const ratingOf = v => { const s = stats && stats.versions && stats.versions.find(x => x.idx === v.idx); return s && s.overall ? s.overall.mean : null; };
     const posShare = ns => ns && ns.total ? ns.positive / ns.total : null;
 
     // 1. preference with 95% intervals

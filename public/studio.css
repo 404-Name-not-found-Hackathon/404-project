@@ -1,10 +1,5 @@
 /* Artist studio. Uses the variables from style.css. Mobile first. */
 .studio { max-width: 980px; }
-.st-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; flex-wrap: wrap; }
-.st-top .brand { margin: 0; color: var(--text); text-decoration: none; }
-.st-sub { font-weight: 400; margin-left: 4px; }
-.st-nav { display: flex; align-items: center; gap: 14px; font-size: 15px; }
-.st-nav a { color: var(--text); }
 .st-auth { display: grid; gap: 16px; }
 .st-auth h2 { margin-bottom: 4px; }
 .st-auth button[type=submit] { margin-top: 16px; width: 100%; justify-content: center; }
@@ -59,8 +54,6 @@ textarea { resize: vertical; }
   .pv-actions { grid-template-columns: repeat(4, auto); justify-content: start; }
   .pv-edit .row2 { grid-template-columns: 1fr 1fr; }
 }
-.st-top .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--love); box-shadow: 0 0 16px var(--love); }
-.st-top .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .5px; }
 .toast:not(.show) { visibility: hidden; }
 
 /* upload incomplete */
@@ -75,18 +68,10 @@ textarea { resize: vertical; }
 .st-rewards { margin: 28px 0 16px; padding-top: 22px; border-top: 1px solid var(--line); }
 .st-rewards h2 { margin-bottom: 6px; }
 .st-rewards .st-head p.muted { margin: 0; max-width: 560px; }
-.demo-note { font-size: 14px; color: var(--accent); background: rgba(255, 209, 102, .08); border: 1px dashed rgba(255, 209, 102, .4);
-  border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; }
 .offer-show { margin: 6px 0 0; font-size: 14px; }
 .offer .meter-bar div { background: linear-gradient(90deg, var(--accent), #ff8a5c); }
 .offer .copy input { max-width: 120px; }
 .vlist { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
-.vrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; font-size: 14px; align-items: center; }
-.vrow .vname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vrow code { color: var(--muted); font-size: 13px; }
-.vrow .vstat { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
-.vrow .vstat.s-redeemed { color: #6ee7b7; }
-@media (min-width: 700px) { .vrow { grid-template-columns: minmax(0, 1fr) 110px 200px; } .vrow .vstat { grid-column: auto; text-align: right; } }
 
 /* profile photo in the Profile panel */
 .st-photo { display: flex; gap: 16px; align-items: center; margin: 14px 0 6px; }
