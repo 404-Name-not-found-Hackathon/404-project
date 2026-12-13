@@ -59,6 +59,10 @@ test('without AI: questions about their numbers get their numbers, not a plan', 
   const show = C.rulesAnswer('How is my show doing?', 'artist', ctx, '', facts);
   assert.match(show.text, /Hala 7/); assert.ok(!/Glass Heart/.test(show.text));
   assert.ok(C.rulesAnswer('vreau să testez „Neon” cu 2 versiuni', 'artist', ctx, '', facts).plan, 'a setup request is still a plan');
+  // a setup request that names followers and listens is still a setup request (found while filming the demo)
+  assert.ok(C.rulesAnswer('Test "Midnight Drive" with 2 versions: Original and Radio edit, followers only, first 200 listens', 'artist', ctx, '', facts).plan);
+  assert.ok(C.rulesAnswer('vreau un test doar pentru urmăritori, 300 de ascultări', 'artist', ctx, '', facts).plan);
+  assert.strictEqual(C.rulesAnswer('how many listens do my followers give me?', 'artist', ctx, '', facts).plan, null);
   assert.match(C.rulesAnswer('mersi!', 'artist', ctx, '', facts).text, /Cu plăcere/);
   assert.match(C.rulesAnswer('salut', 'artist', ctx).text, /Te pot ajuta/, 'a Romanian greeting gets a Romanian answer');
 });
