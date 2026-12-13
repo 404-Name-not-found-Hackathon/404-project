@@ -404,7 +404,9 @@
     input.placeholder = { artist: T('Întreabă sau cere ceva…', 'Ask or set something up…'), fan: T('Întreabă orice…', 'Ask anything…'), guest: T('Întreabă orice…', 'Ask anything…') }[mode];
     document.body.appendChild(root);
     requestAnimationFrame(() => root.classList.add('ready'));
-    if (state.open) setOpen(true);
+    // on a phone the pop-up covers the whole page: after a link from the chat (Dashboard, Upload audio…) the new
+    // page shows first, and the conversation is one tap away on the button
+    if (state.open) { if (matchMedia('(max-width: 560px)').matches) { state.open = false; persist(); } else setOpen(true); }
     else {
       let seen = false; try { seen = !!localStorage.getItem(HINT); } catch { /* ignore */ }
       if (!seen) { setTimeout(() => { if (!state.open) hint.hidden = false; }, 1800); setTimeout(() => hideHint(false), 11000); }
