@@ -77,3 +77,22 @@ test('rules fallback understands common changes', async () => {
   assert.strictEqual(c[0].versions, 3);
   assert.strictEqual(AI.rulesPlan('2 versions of "X", anyone can listen', ctx).actions[0].visibility, 'link');
 });
+
+test('rules fallback: bios, changes to an existing preview, version names, songs, unquoted titles', () => {
+  const bio = AI.rulesPlan('Change my bio to: Bucharest synth-pop, new single out in March', ctx).actions;
+  assert.deepStrictEqual(bio.map(a => a.type), ['update_profile'], 'a bio that mentions a single is not a new preview');
+  assert.strictEqual(bio[0].bio, 'Bucharest synth-pop, new single out in March');
+  assert.strictEqual(AI.rulesPlan('schimbă bio-ul meu în: synth-pop din București', ctx).actions[0].bio, 'synth-pop din București');
+  const upd = AI.rulesPlan('make "Neon Rain" followers only', ctx).actions;
+  assert.deepStrictEqual(upd.map(a => [a.type, a.previewId, a.visibility]), [['update_preview', 'own1', 'followers']], 'changed, not created twice');
+  assert.strictEqual(AI.rulesPlan('set the listen limit of Neon Rain to 500', ctx).actions[0].maxListens, 500);
+  assert.strictEqual(AI.rulesPlan('scoate limita la Neon Rain', ctx).actions[0].maxListens, null);
+  assert.strictEqual(AI.rulesPlan('test "Neon Rain" with 2 versions', ctx).actions[0].type, 'create_preview', 'a version count means a new test');
+  const lab = AI.rulesPlan('testează noua mea piesă Glass cu 2 versiuni: Original și Acustic', ctx).actions[0];
+  assert.strictEqual(lab.title, 'Glass'); assert.deepStrictEqual(lab.labels, ['Original', 'Acustic']);
+  assert.strictEqual(AI.rulesPlan('I want to test my new single Glass Heart with two mixes', ctx).actions[0].title, 'Glass Heart');
+  const show = AI.rulesPlan('Create a show at Expirat on 3 Jan with songs Intro, Neon, Encore', ctx).actions[0];
+  assert.deepStrictEqual(show.setlist, ['Intro', 'Neon', 'Encore']);
+  const tix = AI.rulesPlan('give 5 free tickets for my show at Hala 7', ctx).actions;
+  assert.deepStrictEqual(tix.map(a => [a.type, a.concertRef]), [['create_reward', 'show1']], 'tickets go to the show they already have');
+});

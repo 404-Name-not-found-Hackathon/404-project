@@ -47,3 +47,32 @@ test('visiblePart also hides the next block; rules give follow-ups for each mode
   for (const mode of ['artist', 'fan', 'guest']) assert.strictEqual(C.rulesAnswer('cum funcționează?', mode, ctx).next.length, 3);
   assert.ok(/feed/.test(C.rulesAnswer('salut', 'fan', ctx).text));
 });
+
+test('without AI: questions about their numbers get their numbers, not a plan', () => {
+  const facts = { followers: 12, shows: [{ id: 's1', venue: 'Hala 7', date: 'Sat', reviews: 40 }],
+    previews: [{ id: 'p1', title: 'Glass Heart', listens: 61, maxListens: 150, reviews: 58, ready: true, leader: 'Piano', leaderVotes: 32 }] };
+  // "fans" used to match "fa" (make) and turned the question into a draft preview
+  const a = C.rulesAnswer('How many fans listened to my last preview?', 'artist', ctx, '', facts);
+  assert.strictEqual(a.plan, null); assert.match(a.text, /61 listens of 150/); assert.match(a.text, /hm:dash\/p1/);
+  const ro = C.rulesAnswer('ce versiune câștigă la Glass Heart?', 'artist', ctx, '', facts);
+  assert.match(ro.text, /conduce \*\*Piano\*\* \(32 voturi\)/);
+  const show = C.rulesAnswer('How is my show doing?', 'artist', ctx, '', facts);
+  assert.match(show.text, /Hala 7/); assert.ok(!/Glass Heart/.test(show.text));
+  assert.ok(C.rulesAnswer('vreau să testez „Neon” cu 2 versiuni', 'artist', ctx, '', facts).plan, 'a setup request is still a plan');
+  assert.match(C.rulesAnswer('mersi!', 'artist', ctx, '', facts).text, /Cu plăcere/);
+  assert.match(C.rulesAnswer('salut', 'artist', ctx).text, /Te pot ajuta/, 'a Romanian greeting gets a Romanian answer');
+});
+
+test('an AI answer cut off mid-way keeps what was shown and marks the simpler reply', async () => {
+  process.env.DEEPSEEK_API_KEY = 'test';
+  const enc = new TextEncoder();
+  const fakeFetch = async () => ({ ok: true, body: { getReader: () => { let i = 0; return { read: async () => {
+    if (i++ === 0) return { done: false, value: enc.encode('data: {"choices":[{"delta":{"content":"Versiunea Piano conduce cu"}}]}\n\n') };
+    throw new Error('terminated'); } }; } } });
+  let seen = '';
+  const out = await C.chatTurn([{ role: 'user', content: 'cum merge piesa?' }], { mode: 'artist', ctx }, t => { seen += t; }, fakeFetch);
+  delete process.env.DEEPSEEK_API_KEY;
+  assert.strictEqual(out.source, 'rules');
+  assert.match(seen, /^Versiunea Piano conduce cu…\n\n---\n\n\*AI-ul s-a oprit/, 'no "cuPe dashboard" glued together');
+  assert.strictEqual(out.text, seen, 'what is stored is what was shown');
+});
