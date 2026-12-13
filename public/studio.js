@@ -264,3 +264,6 @@ $('profileForm').onsubmit = async e => {
 };
 
 boot();
+
+// Watermelon-style animated choice: a pill slides to the picked option (fx.js)
+if (window.HMFx) HMFx.segmented('#createForm .st-chips');

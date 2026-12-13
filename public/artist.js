@@ -5,6 +5,13 @@
   const genresReady = fetch('/api/genres').then(r => r.json()).then(d => { GENRES = Object.fromEntries(d.genres.map(g => [g.key, g.label])); }).catch(() => {});
   const $ = id => document.getElementById(id);
   const { esc, api, toast } = HM;
+  // "Followed by": a stack of follower photos (Watermelon-style avatar group); just the photos, no names
+  const faces = d => {
+    const list = (d.followerFaces || []).slice(0, 5), more = (d.followers || 0) - list.length;
+    if (!list.length) return '';
+    return `<div class="av-group"><span class="av-stack" aria-hidden="true">${list.map(u => HMAvatar.html({ name: '', avatarUrl: u })).join('')}${
+      more > 0 ? `<span class="avatar more">+${more > 99 ? '99' : more}</span>` : ''}</span><span>Fans already listening</span></div>`;
+  };
   const artistId = decodeURIComponent(location.pathname.split('/').pop());
   let me = null, data = null;
 
@@ -26,6 +33,7 @@
       <p class="eyebrow">Artist</p>
       <div class="phead">${HMAvatar.html(a, 'big')}
         <div><h1>${esc(a.name)}</h1><span class="pstats" id="fcount">${count(data.followers)}</span>
+          ${faces(data)}
           ${(a.genres || []).length ? `<span class="gtags">${a.genres.map(g => `<span class="gtag">${esc(genreLabel(g))}</span>`).join('')}</span>` : ''}</div></div>
       ${a.bio ? `<p class="pbio">${esc(a.bio)}</p>` : ''}
       <div class="pactions">${btn}<button type="button" class="ghost" id="shareBtn">Share</button></div>`;

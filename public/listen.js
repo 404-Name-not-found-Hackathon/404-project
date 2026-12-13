@@ -340,22 +340,61 @@ function showRate() {
   $('rateNext').textContent = last ? 'Continue to vote' : 'Next version ⏭';
   const cur = ratings[v] || {};
   $('rateRows').innerHTML = CRIT.map(c => `
-    <div class="rate-row" data-c="${c.key}">
+    <div class="rate-row${cur[c.key] ? ' done' : ''}" data-c="${c.key}">
       <div class="rate-label"><b>${c.emoji} ${c.label}</b><small>${c.hint}</small></div>
-      <div class="stars">${[1, 2, 3, 4, 5].map(k => `<button data-k="${k}" class="${cur[c.key] === k ? 'sel' : ''}" aria-label="${c.label} ${k} of 5">${k}</button>`).join('')}</div>
+      <div class="rs" role="slider" tabindex="0" aria-label="${c.label}" aria-valuemin="1" aria-valuemax="5">
+        <div class="rs-track"><i class="rs-fill"></i></div>
+        <div class="rs-stops" aria-hidden="true">${[1, 2, 3, 4, 5].map(k => `<span data-k="${k}"><i></i><b>${k}</b></span>`).join('')}</div>
+        <span class="rs-thumb" aria-hidden="true"><em></em></span>
+      </div>
+      <p class="rs-word" aria-hidden="true">Tap or slide</p>
     </div>`).join('');
+  $('rateRows').querySelectorAll('.rate-row').forEach(row => paintRate(row, cur[row.dataset.c] || 0, false));
   $('rateNext').disabled = Object.keys(cur).length < CRIT.length;
 }
-$('rateRows').onclick = e => {
-  const b = e.target.closest('button[data-k]'); if (!b) return;
-  const row = b.closest('.rate-row'), v = order[step];
+// The rating slider: tap anywhere on the track or slide along it; it snaps to 1–5. Arrow keys, Home/End work too.
+const RATE_FACE = ['', '😴', '😐', '🙂', '😍', '🔥'], RATE_WORD = ['', 'Meh', 'So-so', 'Good', 'Great', 'Fire'];
+function paintRate(row, k, pop) {
+  const rs = row.querySelector('.rs'), pct = k ? (k - 1) / 4 * 100 : 0;
+  rs.style.setProperty('--rs-p', `${pct}%`);
+  rs.dataset.k = String(k);
+  rs.setAttribute('aria-valuenow', String(k || 0));
+  rs.setAttribute('aria-valuetext', k ? `${k} of 5, ${RATE_WORD[k]}` : 'Not rated');
+  row.querySelector('.rs-thumb em').textContent = RATE_FACE[k] || '';
+  row.querySelector('.rs-word').textContent = k ? `${RATE_FACE[k]} ${RATE_WORD[k]}` : 'Tap or slide';
+  row.querySelectorAll('.rs-stops span').forEach(s => s.classList.toggle('on', +s.dataset.k <= k));
+  if (pop && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const t = row.querySelector('.rs-thumb'); t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop');
+  }
+}
+function setRate(row, k) {
+  k = Math.max(1, Math.min(5, k));
+  const v = order[step], key = row.dataset.c;
   ratings[v] = ratings[v] || {};
-  ratings[v][row.dataset.c] = +b.dataset.k;
-  row.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+  if (ratings[v][key] === k) return;
+  ratings[v][key] = k;
   row.classList.add('done');
+  paintRate(row, k, true);
   if (navigator.vibrate) navigator.vibrate(8);
   $('rateNext').disabled = Object.keys(ratings[v]).length < CRIT.length;
-};
+}
+const rateAt = (rs, x) => { const r = rs.querySelector('.rs-track').getBoundingClientRect(); return 1 + Math.round(Math.max(0, Math.min(1, (x - r.left) / r.width)) * 4); };
+$('rateRows').addEventListener('pointerdown', e => {
+  const rs = e.target.closest('.rs'); if (!rs) return;
+  e.preventDefault(); rs.focus({ preventScroll: true });
+  const row = rs.closest('.rate-row');
+  rs.setPointerCapture(e.pointerId); rs.classList.add('drag');
+  setRate(row, rateAt(rs, e.clientX));
+  const move = ev => setRate(row, rateAt(rs, ev.clientX));
+  const up = () => { rs.classList.remove('drag'); rs.removeEventListener('pointermove', move); rs.removeEventListener('pointerup', up); rs.removeEventListener('pointercancel', up); };
+  rs.addEventListener('pointermove', move); rs.addEventListener('pointerup', up); rs.addEventListener('pointercancel', up);
+});
+$('rateRows').addEventListener('keydown', e => {
+  const rs = e.target.closest('.rs'); if (!rs) return;
+  const k = +rs.dataset.k || 0, map = { ArrowRight: k + 1 || 3, ArrowUp: k + 1 || 3, ArrowLeft: k - 1 || 3, ArrowDown: k - 1 || 3, Home: 1, End: 5 };
+  if (!(e.key in map)) return;
+  e.preventDefault(); setRate(rs.closest('.rate-row'), map[e.key]);
+});
 function afterRate() {
   if (step < order.length - 1) { show('player'); return load(step + 1); }
   showVote();
@@ -460,13 +499,14 @@ $('next').onclick = next;
 $('skipV').onclick = skipVersion;
 
 $('submit').onclick = async () => {
-  $('submit').disabled = true; $('submit').textContent = 'Sending…'; $('msg').textContent = '';
+  $('submit').disabled = true; $('submit').setAttribute('aria-busy', 'true'); $('submit').textContent = 'Sending…'; $('msg').textContent = '';
   let r;
   try {
     r = await fetch(`/api/tests/${testId}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ events, reached, ranking, favorite: ranking[0], fanId, ratings, notes }) });
   } catch { r = null; }
   if (r && r.status === 409) { try { localStorage.setItem(doneKey, '1'); } catch {} return showAlreadyDone(); }
+  $('submit').removeAttribute('aria-busy');
   if (!r || !r.ok) { $('msg').textContent = 'Could not send. Check your connection and try again.'; $('submit').disabled = false; $('submit').textContent = 'Try again'; return; }
   try { localStorage.setItem(doneKey, '1'); } catch {}
   const res = await r.json().catch(() => ({}));

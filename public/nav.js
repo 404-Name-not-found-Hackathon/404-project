@@ -18,6 +18,8 @@
     if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
     t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2500);
   }
+  // Sonner-style toasts on every page (sonner.js takes over the #toast element all pages already use)
+  if (!window.HMToast && !document.querySelector('script[src="/sonner.js"]')) { const sc = document.createElement('script'); sc.src = '/sonner.js'; document.head.appendChild(sc); }
   if (!document.querySelector('link[href="/nav.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/nav.css'; document.head.appendChild(l); }
 
   function bar() {

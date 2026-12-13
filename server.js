@@ -963,7 +963,10 @@ async function handle(req, res) {
     if (!a || a.role !== 'artist') return send(res, 404, { error: 'Artist not found' });
     const previews = testsOwnedBy(a.id).filter(t => isReady(t) && canAccess(t, me)).map(t => ({ ...previewJson(t), mine: myStatus(t, me) }))
       .sort((x, y) => y.publishedAt - x.publishedAt);
-    return send(res, 200, { artist: userJson(a), followers: followersOf(a.id), following: !!me && follows(me.id, a.id), previews });
+    // a few followers' photos for the "Followed by" avatar group (photos only, no names), newest followers first
+    const followerFaces = Object.entries(db.follows).filter(([, list]) => list.includes(a.id)).map(([uid]) => db.users[uid])
+      .filter(u => u && u.avatar).slice(-5).reverse().map(u => avatarUrl(u));
+    return send(res, 200, { artist: userJson(a), followers: followersOf(a.id), following: !!me && follows(me.id, a.id), previews, followerFaces });
   }
   if ((req.method === 'POST' || req.method === 'DELETE') && (m = /^\/api\/artists\/([\w-]+)\/follow$/.exec(p))) {
     if (!me) return send(res, 401, { error: 'Log in to follow artists' });

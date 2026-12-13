@@ -44,9 +44,9 @@
     root.querySelectorAll('[name=role]').forEach(r => (r.onchange = () => syncRole(root)));
     async function submit(btn, msgEl, path, body, check) {
       const problem = check(); if (problem) { msgEl.textContent = problem; return; }
-      msgEl.textContent = ''; btn.disabled = true;
+      msgEl.textContent = ''; btn.disabled = true; btn.setAttribute('aria-busy', 'true');
       const r = await HM.api(path, { method: 'POST', body: JSON.stringify(body) }).catch(() => ({ ok: false, data: { error: 'No connection. Try again.' } }));
-      btn.disabled = false;
+      btn.disabled = false; btn.removeAttribute('aria-busy');
       if (!r.ok) { msgEl.textContent = r.data.error || 'Something went wrong. Try again.'; return; }
       go(r.data.user);
     }
