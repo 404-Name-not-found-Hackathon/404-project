@@ -47,7 +47,7 @@ $('prompt').oninput = () => { $('count').textContent = $('prompt').value.length;
 // "thinking" steps while the plan is made: they advance on a timer and the last one waits for the answer
 const STEPS = ['Reading your request', 'Looking at your previews, shows and followers', 'Choosing the settings', 'Writing your plan'];
 const REFINE_STEPS = ['Reading your change', 'Updating the plan', 'Checking every setting'];
-let stepTimer = null;
+let stepTimer = null, slowTimer = null;
 function startThinking(steps) {
   $('steps').innerHTML = steps.map(t => `<li>${esc(t)}…</li>`).join('');
   const items = [...$('steps').children]; let i = 0;
@@ -57,9 +57,12 @@ function startThinking(steps) {
     if (i >= items.length - 1) return clearInterval(stepTimer);
     items[i].classList.remove('on'); items[i].classList.add('done'); i++; items[i].classList.add('on');
   }, 1100);
+  // the server waits up to 25 s for the AI, then answers with the rules plan: say so instead of a silent wait
+  $('slow').classList.add('hidden'); clearTimeout(slowTimer);
+  slowTimer = setTimeout(() => $('slow').classList.remove('hidden'), 9000);
   show('thinking');
 }
-function stopThinking() { clearInterval(stepTimer); show('thinking', false); }
+function stopThinking() { clearInterval(stepTimer); clearTimeout(slowTimer); $('slow').classList.add('hidden'); show('thinking', false); }
 
 async function requestPlan(body, steps) {
   startThinking(steps);

@@ -111,7 +111,8 @@ function render() {
         <div class="pv-crit"><label>What fans rate</label><div class="st-chips">${CRIT_CHOICES.map(([k, l]) =>
           `<label><input type="checkbox" name="crit" value="${k}"${(p.criteria || []).includes(k) ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
         ${p.expired ? '<p class="small muted" style="margin:10px 0 0">Raise the limit to open it again for new listeners.</p>' : ''}
-        <button type="submit">Save</button>
+        <div class="pv-save-row"><button type="submit">Save</button>
+          <button type="button" class="ghost danger" data-act="delete">Delete preview</button></div>
       </form>
     </article>`;
   }).join('');
@@ -126,6 +127,19 @@ $('list').addEventListener('click', async e => {
   if (el.dataset.act === 'copy') {
     const link = `${location.origin}/t/${p.id}`;
     try { await navigator.clipboard.writeText(link); toast('Fan link copied'); } catch { prompt('Fan link', link); }
+  }
+  if (el.dataset.act === 'delete') {
+    // two taps, no pop-up: the first one says what goes, the second (within 5 s) deletes
+    if (!el.dataset.armed) {
+      el.dataset.armed = '1'; el.classList.add('armed');
+      el.textContent = p.sessions ? `Tap again to delete (${p.sessions} review${p.sessions === 1 ? '' : 's'} too)` : 'Tap again to delete';
+      clearTimeout(el.t); el.t = setTimeout(() => { delete el.dataset.armed; el.classList.remove('armed'); el.textContent = 'Delete preview'; }, 5000);
+      return;
+    }
+    clearTimeout(el.t); el.disabled = true; el.setAttribute('aria-busy', 'true');
+    const r = await api(`/api/tests/${p.id}`, { method: 'DELETE' });
+    if (!r.ok) { el.disabled = false; el.removeAttribute('aria-busy'); return toast(r.data.error || 'Could not delete'); }
+    toast(`Deleted “${p.title}”`); return loadPreviews();
   }
   if (el.dataset.act === 'edit') {
     const f = card.querySelector('.pv-edit'); f.classList.toggle('hidden');
