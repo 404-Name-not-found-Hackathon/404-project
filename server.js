@@ -14,6 +14,7 @@ const A = require('./lib/accounts');
 const RW = require('./lib/rewards');
 const AI = require('./lib/assistant');
 const Chat = require('./lib/chat');
+const Conv = require('./lib/conversations');
 const { qrSvg } = require('./lib/qr');
 
 const PORT = process.env.PORT || 3000;
@@ -34,6 +35,7 @@ db.concerts = db.concerts || {}; db.concertReviews = db.concertReviews || {};
 db.users = db.users || {}; db.authSessions = db.authSessions || {}; db.follows = db.follows || {};
 db.points = db.points || {}; db.rewards = db.rewards || {}; db.vouchers = db.vouchers || {};
 db.plans = db.plans || {};
+db.chats = db.chats || {}; // HypeMap AI conversations, per user (lib/conversations.js)
 db.news = db.news || {}; // userId -> [{ id, kind: 'called-it', ... , seen }]
 
 // Secret for signed audio urls: AUDIO_SECRET env, or generated once and kept in data/
@@ -389,9 +391,14 @@ function assistantContext(me) {
     previews: testsOwnedBy(me.id).map(previewJson),
     concerts: myConcerts(me.id).map(c => ({ id: c.id, venue: c.venue, date: c.date, setlist: c.setlist })) };
 }
+// one line per action, for the model's memory of a plan
+const planLine = a => a.type === 'create_preview' ? `new preview "${a.title || '(no title yet)'}", ${a.versions} versions (${(a.labels || []).join(' / ')}), ${a.visibility}${a.maxListens ? `, ${a.maxListens} listens` : ''}`
+  : a.type === 'update_preview' ? `change preview "${a.previewTitle}"` : a.type === 'create_concert' ? `new show at ${a.venue || '(no venue)'}${a.date ? `, ${a.date}` : ''}, ${(a.setlist || []).length} songs`
+    : a.type === 'create_reward' ? `ticket "${a.title}", ${a.cost} points x${a.stock}` : a.type === 'update_profile' ? 'new bio' : a.type;
 function planJson(pl) {
   return { id: pl.id, prompt: pl.prompt, changes: pl.changes || [], parentId: pl.parentId || null, status: pl.status, source: pl.source, model: pl.model || null, error: pl.error || null,
-    summary: pl.summary, questions: pl.questions || [], warnings: pl.warnings || [], actions: pl.actions,
+    summary: pl.summary, questions: pl.questions || [], warnings: pl.warnings || [], actions: pl.actions, problems: pl.status === 'draft' ? AI.planProblems(pl.actions) : [],
+    conversationId: pl.conversationId || null, replacedBy: pl.replacedBy || null,
     results: pl.results || null, createdAt: pl.createdAt, appliedAt: pl.appliedAt || null, url: `/assistant?plan=${pl.id}` };
 }
 // What HypeMap AI knows in the chat: only this user's own data (numbers it can quote), plus the page they are on.
@@ -1237,34 +1244,75 @@ async function handle(req, res) {
   }
   // ---------- HypeMap AI chat pop-up (artists, and visitors who are not logged in; not fans): streamed markdown; setup requests become draft plans ----------
   // Response: newline-delimited JSON events {t:'delta',text} ... {t:'plan',plan} {t:'next',items} {t:'done',source} | {t:'error',error}
+  // Stored conversations: { conversationId?, message, page } (no id = a new conversation), or { conversationId, retry: true }
+  // to answer the last question again. The old { messages } body still works, without storing anything.
   if (req.method === 'POST' && p === '/api/assistant/chat') {
     if (!me) return send(res, 401, { error: 'Log in as an artist to use HypeMap AI' });
     if (me.role !== 'artist') return send(res, 403, { error: 'HypeMap AI is for artists' });
     const b = await readJson(req);
-    const messages = Chat.cleanMessages(b.messages);
-    if (!messages) return send(res, 400, { error: 'Send the conversation, ending with your message' });
-    if (overLimit('chat', req, me) || (me && overLimitAccount('chat', me))) return tooMany(res, 'AI messages');
+    const stored = b.conversationId != null || typeof b.message === 'string' || b.retry === true;
+    let convo = null, messages;
+    if (stored) {
+      if (b.conversationId != null && !(convo = Conv.get(db.chats, b.conversationId, me.id))) return send(res, 404, { error: 'Conversation not found' });
+      const text = String(b.message || '').trim().slice(0, 2000);
+      if (b.retry ? !convo || !Conv.dropLastAnswer(convo) : !text) return send(res, 400, { error: b.retry ? 'Nothing to try again' : 'Write a message' });
+      if (overLimit('chat', req, me) || overLimitAccount('chat', me)) return tooMany(res, 'AI messages');
+      if (!convo) convo = Conv.create(db.chats, me.id, text, newId());
+      if (!b.retry) Conv.append(convo, { role: 'user', content: text });
+      save(); // the question is kept even if the answer fails
+      messages = Chat.cleanMessages(Conv.historyForModel(convo, db.plans, planLine));
+    } else {
+      messages = Chat.cleanMessages(b.messages);
+      if (!messages) return send(res, 400, { error: 'Send the conversation, ending with your message' });
+      if (overLimit('chat', req, me) || overLimitAccount('chat', me)) return tooMany(res, 'AI messages');
+    }
+    if (!messages) return send(res, 400, { error: 'Write a message' });
     const mode = 'artist';
     const opts = { mode, ctx: assistantContext(me), contextText: chatContextText(me, String(b.page || '').slice(0, 200)) };
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
     const ev = o => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
+    if (convo) ev({ t: 'conversation', id: convo.id, title: convo.title });
     const ac = new AbortController();
     res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+    let streamed = '';
     try {
-      const out = await Chat.chatTurn(messages, opts, text => ev({ t: 'delta', text }), undefined, ac.signal);
-      if (out.plan && mode === 'artist') {
-        const plan = { id: newId(), ownerId: me.id, prompt: messages[messages.length - 1].content.slice(0, 1000), changes: [], parentId: null,
-          createdAt: Date.now(), status: 'draft', source: out.source, model: out.model || null, error: out.error || null, via: 'chat', ...out.plan };
-        db.plans[plan.id] = plan; save();
+      const out = await Chat.chatTurn(messages, opts, text => { streamed += text; ev({ t: 'delta', text }); }, undefined, ac.signal);
+      let plan = null;
+      if (out.plan) {
+        plan = { id: newId(), ownerId: me.id, prompt: messages[messages.length - 1].content.slice(0, 1000), changes: [], parentId: null,
+          createdAt: Date.now(), status: 'draft', source: out.source, model: out.model || null, error: out.error || null, via: 'chat',
+          conversationId: convo ? convo.id : null, ...out.plan };
+        // one live plan per conversation: a new one replaces the drafts before it, so nothing gets created twice
+        const replaced = convo ? Object.values(db.plans).filter(x => x.conversationId === convo.id && x.status === 'draft') : [];
+        for (const x of replaced) { x.status = 'replaced'; x.replacedBy = plan.id; }
+        db.plans[plan.id] = plan;
+        if (replaced.length) ev({ t: 'replaced', ids: replaced.map(x => x.id) });
         ev({ t: 'plan', plan: planJson(plan) });
       }
       if (out.next && out.next.length) ev({ t: 'next', items: out.next });
+      if (convo && (out.text || streamed || plan)) Conv.append(convo, { role: 'assistant', content: out.text || streamed, planId: plan && plan.id,
+        next: out.next && out.next.length ? out.next : null, source: out.source, stopped: !!out.aborted });
+      if (convo || plan) save();
       ev({ t: 'done', mode, source: out.source, model: out.model || null, error: out.error || null });
     } catch (e) {
       console.error('chat failed:', e.message);
       ev({ t: 'error', error: 'Something went wrong. Try again.' });
     }
     return res.end();
+  }
+  // The artist's conversations: list, open (with each plan as it is now), delete
+  if (req.method === 'GET' && p === '/api/assistant/conversations') {
+    if (!me || me.role !== 'artist') return send(res, me ? 403 : 401, { error: 'HypeMap AI is for artists' });
+    return send(res, 200, Conv.list(db.chats, me.id));
+  }
+  if ((m = /^\/api\/assistant\/conversations\/([\w-]+)$/.exec(p))) {
+    const c = me && Conv.get(db.chats, m[1], me.id);
+    if (!c) return send(res, 404, { error: 'Conversation not found' });
+    if (req.method === 'DELETE') { Conv.remove(db.chats, c.id, me.id); save(); return send(res, 200, { ok: true }); }
+    if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
+    return send(res, 200, { id: c.id, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt,
+      messages: c.messages.map(x => ({ role: x.role, content: x.content, at: x.at, next: x.next || null, source: x.source || null, stopped: !!x.stopped,
+        plan: x.planId && db.plans[x.planId] ? planJson(db.plans[x.planId]) : null })) });
   }
   if ((m = /^\/api\/assistant\/plans\/([\w-]+)(?:\/(apply|discard))?$/.exec(p))) {
     const plan = db.plans[m[1]];
@@ -1277,6 +1325,9 @@ async function handle(req, res) {
     // the artist may untick or edit actions on the review page; edits go through the same validation again
     let actions = plan.actions;
     if (Array.isArray(b.actions)) actions = AI.normalizePlan({ actions: b.actions.filter(a => a && a.include !== false) }, assistantContext(me)).actions;
+    // all or nothing: if something essential is missing (a title, the songs), nothing is created
+    const problems = AI.planProblems(actions);
+    if (problems.length) return send(res, 400, { error: problems.join(' '), problems });
     plan.results = applyPlanActions(me, actions);
     plan.actions = actions; plan.status = 'applied'; plan.appliedAt = Date.now();
     save();

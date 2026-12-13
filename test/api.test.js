@@ -883,3 +883,66 @@ test('segments: followers vs new listeners; the owner dashboard gets playable si
   assert.match(url, /^\/audio\/.+\?t=/, 'signed for this dashboard');
   assert.strictEqual((await fetch(`${BASE}${url}`)).status, 200, 'plays without being logged in (key link)');
 });
+
+// ---------- HypeMap AI: stored conversations, one live plan per conversation ----------
+async function say(cookie, body) {
+  const r = await as(cookie, '/api/assistant/chat', 'POST', body);
+  if (r.status !== 200) return { status: r.status };
+  const events = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
+  return { status: 200, events, conversation: events.find(e => e.t === 'conversation'), plan: (events.find(e => e.t === 'plan') || {}).plan,
+    replaced: (events.find(e => e.t === 'replaced') || {}).ids || [], text: events.filter(e => e.t === 'delta').map(e => e.text).join('') };
+}
+const planText = (intro, actions) => `${intro}\n\n\`\`\`plan\n${JSON.stringify({ summary: 's', actions })}\n\`\`\``;
+
+test('chat history: stored per artist, a new plan replaces the draft before it, retry, other artists locked out', async () => {
+  const art = await signup('artist', 'History Artist'), other = await signup('artist', 'Someone Else');
+  mockChat = planText('Two versions?', [{ type: 'create_preview', title: 'Luna', versions: 2, labels: ['Original', 'Radio edit'] }]);
+  const a = await say(art.cookie, { message: 'test "Luna" with my versions' });
+  assert.ok(a.conversation && a.conversation.id); assert.ok(a.plan);
+  const id = a.conversation.id;
+  // the artist adds a third version: the model sends the whole plan again, the first draft can't be applied any more
+  mockChat = planText('Three it is.', [{ type: 'create_preview', title: 'Luna', versions: 2, labels: ['Original', 'Radio edit', 'Acoustic'] }]);
+  const b = await say(art.cookie, { conversationId: id, message: 'add the acoustic one too' });
+  assert.deepStrictEqual(b.replaced, [a.plan.id]);
+  assert.strictEqual(b.plan.actions[0].versions, 3, 'versions follow the names'); assert.deepStrictEqual(b.plan.actions[0].labels, ['Original', 'Radio edit', 'Acoustic']);
+  assert.ok(mockLast.messages.some(m => m.role === 'assistant' && m.content.includes('not applied yet')), 'the model knows the earlier plan and its status');
+  assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${a.plan.id}/apply`, 'POST', {})).status, 409, 'the replaced draft is dead');
+  assert.strictEqual((await as(art.cookie, `/api/assistant/plans/${b.plan.id}/apply`, 'POST', {})).status, 200);
+  const mine = await (await as(art.cookie, '/api/me/previews')).json();
+  assert.strictEqual(mine.filter(p => p.title === 'Luna').length, 1, 'one preview, not two');
+  // stored: list + open, with each plan as it is now
+  const list = await (await as(art.cookie, '/api/assistant/conversations')).json();
+  assert.strictEqual(list[0].id, id); assert.strictEqual(list[0].messages, 4);
+  const c = await (await as(art.cookie, `/api/assistant/conversations/${id}`)).json();
+  assert.deepStrictEqual(c.messages.map(m => m.role), ['user', 'assistant', 'user', 'assistant']);
+  assert.strictEqual(c.messages[1].plan.status, 'replaced'); assert.strictEqual(c.messages[3].plan.status, 'applied');
+  assert.strictEqual(c.messages[3].content, 'Three it is.', 'stored without the plan JSON');
+  // try again: the last answer is replaced, not added
+  mockChat = 'Another answer';
+  const r = await say(art.cookie, { conversationId: id, retry: true });
+  assert.strictEqual(r.text, 'Another answer');
+  assert.strictEqual((await (await as(art.cookie, `/api/assistant/conversations/${id}`)).json()).messages.length, 4);
+  // someone else's conversation does not exist for them
+  assert.strictEqual((await as(other.cookie, `/api/assistant/conversations/${id}`)).status, 404);
+  assert.strictEqual((await say(other.cookie, { conversationId: id, message: 'hi' })).status, 404);
+  assert.strictEqual((await as(other.cookie, `/api/assistant/conversations/${id}`, 'DELETE')).status, 404);
+  assert.deepStrictEqual(await (await as(other.cookie, '/api/assistant/conversations')).json(), []);
+  assert.strictEqual((await as(art.cookie, `/api/assistant/conversations/${id}`, 'DELETE')).status, 200);
+  assert.strictEqual((await as(art.cookie, `/api/assistant/conversations/${id}`)).status, 404);
+  const fan = await signup('listener', 'Nosy Fan');
+  assert.strictEqual((await as(fan.cookie, '/api/assistant/conversations')).status, 403);
+});
+
+test('plans: nothing is created while the title is missing; more than 3 versions is capped with a warning', async () => {
+  const art = await signup('artist', 'Plan Checker');
+  mockChat = planText('Which title?', [{ type: 'create_preview', title: '', versions: 3 }, { type: 'create_reward', title: 'Free ticket', cost: 100, stock: 5 }]);
+  const a = await say(art.cookie, { message: 'set up a test with 3 versions and some tickets' });
+  assert.ok(a.plan.problems.length);
+  const ap = await as(art.cookie, `/api/assistant/plans/${a.plan.id}/apply`, 'POST', {});
+  assert.strictEqual(ap.status, 400); assert.ok((await ap.json()).error.includes('title'));
+  assert.strictEqual((await (await as(art.cookie, '/api/me/previews')).json()).length, 0);
+  assert.strictEqual((await (await as(art.cookie, '/api/me/rewards')).json()).length, 0, 'not even the ticket: all or nothing');
+  mockChat = planText('Done.', [{ type: 'create_preview', title: 'Big One', versions: 5, labels: ['A', 'B', 'C', 'D', 'E'] }]);
+  const b = await say(art.cookie, { conversationId: a.conversation.id, message: 'call it "Big One", 5 versions' });
+  assert.strictEqual(b.plan.actions[0].versions, 3); assert.strictEqual(b.plan.actions[0].askedVersions, 5); assert.ok(b.plan.warnings.length);
+});

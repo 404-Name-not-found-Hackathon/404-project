@@ -192,3 +192,30 @@ body .hc .hc-retry:hover { color: var(--text) !important; }
 }
 @media (prefers-reduced-motion: reduce) { .hc-hint, .hc-menu, .hc-next { animation: none; } }
 .hc-title b, .hc-empty h3 { font-family: var(--font-display, inherit); letter-spacing: -.01em; }
+
+/* your conversations (🕘): stored per account, open any of them on any device */
+.hc-histb.on { background: rgba(255, 255, 255, .08); color: var(--text); }
+.hc-hist { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: hc-in 180ms ease-out; }
+.hc-panel.hist-open .hc-log, .hc-panel.hist-open .hc-form, .hc-panel.hist-open .hc-foot, .hc-panel.hist-open .hc-menu { display: none; }
+.hc-hist[hidden] { display: none; }
+.hc-hist-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px 10px; }
+.hc-hist-h b { font-size: 15px; }
+.hc-hist-l { list-style: none; margin: 0; padding: 0 8px 12px; overflow-y: auto; flex: 1; overscroll-behavior: contain; }
+.hc-hist-l li { display: flex; align-items: stretch; gap: 4px; border-radius: 12px; }
+.hc-hist-l li.on { background: rgba(255, 255, 255, .05); }
+.hc-hist-o { flex: 1; min-width: 0; text-align: left; padding: 10px 12px; min-height: 52px; border: 0; border-radius: 12px; background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+.hc-hist-o:hover { background: rgba(255, 255, 255, .05); }
+.hc-hist-o b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-hist-o small { color: var(--muted); font-size: 12px; }
+.hc-hist-x { flex: none; min-width: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; }
+.hc-hist-x:hover, .hc-hist-x.sure { color: var(--love); background: rgba(255, 77, 109, .08); }
+.hc-hist-o:focus-visible, .hc-hist-x:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hc-hist-e { padding: 18px 12px; color: var(--muted); font-size: 14px; }
+/* beat the page button styles (style.css, studio) inside the history list, like .hc-mi */
+body .hc .hc-hist-l .hc-hist-o, body .hc .hc-hist-l .hc-hist-x { display: block; height: auto; border: 0; border-radius: 12px !important; box-shadow: none !important;
+  background: transparent !important; text-transform: none; letter-spacing: normal; white-space: normal; transform: none; font: inherit; }
+body .hc .hc-hist-l .hc-hist-o { flex: 1; min-width: 0; text-align: left; color: var(--text) !important; padding: 10px 12px !important; }
+body .hc .hc-hist-l .hc-hist-o b { font-weight: 600; }
+body .hc .hc-hist-l .hc-hist-x { flex: none; min-width: 44px; color: var(--muted) !important; padding: 0 12px !important; font-size: 13px; font-weight: 600; }
+body .hc .hc-hist-l .hc-hist-o:hover, body .hc .hc-hist-l .hc-hist-o:focus-visible { background: rgba(255, 255, 255, .05) !important; }
+body .hc .hc-hist-l .hc-hist-x:hover, body .hc .hc-hist-l .hc-hist-x.sure { color: var(--love) !important; background: rgba(255, 77, 109, .1) !important; }
